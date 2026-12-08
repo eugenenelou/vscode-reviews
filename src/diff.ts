@@ -1,6 +1,11 @@
+import { execFile } from "node:child_process";
 import { basename } from "node:path";
+import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { buildRevisionUri } from "./core/location";
+import { renamedFrom } from "./core/renames";
+
+const execFileAsync = promisify(execFile);
 
 /** The subset of the built-in Git extension's API used to resolve a commit's parent. */
 interface GitCommit {
@@ -76,6 +81,21 @@ async function existsAt(
   }
 }
 
+/** The path `path` had at `parent` when the commit renamed it there; undefined otherwise. */
+async function renameSource(
+  cwd: string,
+  parent: string,
+  sha: string,
+  path: string,
+): Promise<string | undefined> {
+  const { stdout } = await execFileAsync(
+    "git",
+    ["diff", "--find-renames", "--name-status", "-z", parent, sha],
+    { cwd, encoding: "utf8", maxBuffer: 512 * 1024 * 1024 },
+  );
+  return renamedFrom(stdout, path);
+}
+
 export function revisionUri(
   root: vscode.WorkspaceFolder,
   path: string,
@@ -85,8 +105,9 @@ export function revisionUri(
 }
 
 /**
- * Both sides of a file's diff between a commit's parent and the commit, an
- * empty document standing in for a side where the file doesn't exist.
+ * Both sides of a file's diff between a commit's parent and the commit, the
+ * parent side at the file's old path when the commit renamed it, and an empty
+ * document standing in for a side where the file doesn't exist.
  * Undefined without a Git repository; throws when the commit isn't in it.
  */
 export async function commitDiffSides(
@@ -103,11 +124,13 @@ export async function commitDiffSides(
   const parent = (await repository.getCommit(sha)).parents[0];
   const right = revisionUri(root, path, sha);
   const empty = right.with({ scheme: EMPTY_DOCUMENT_SCHEME, query: "" });
+  const parentPath = !parent
+    ? undefined
+    : (await existsAt(repository, parent, path))
+      ? path
+      : await renameSource(root.uri.fsPath, parent, sha, path);
   return {
-    left:
-      parent && (await existsAt(repository, parent, path))
-        ? revisionUri(root, path, parent)
-        : empty,
+    left: parent && parentPath ? revisionUri(root, parentPath, parent) : empty,
     right: (await existsAt(repository, sha, path)) ? right : empty,
   };
 }
