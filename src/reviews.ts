@@ -15,19 +15,24 @@ export interface ReviewCommentHandle extends vscode.Comment {
 
 /** Comment lines/ranges are stored 1-indexed (matches the prompt format); vscode Ranges are 0-indexed. */
 class ReviewNoteComment implements ReviewCommentHandle {
+  readonly id: string;
   body: string | vscode.MarkdownString;
   mode: vscode.CommentMode;
   author: vscode.CommentAuthorInformation = { name: "Review" };
   contextValue = "canEdit";
+  readonly timestamp?: Date;
 
   constructor(
-    public readonly id: string,
-    body: string,
+    comment: ReviewComment,
     mode: vscode.CommentMode,
     public readonly parent: vscode.CommentThread,
   ) {
-    this.body = body;
+    this.id = comment.id;
+    this.body = comment.text;
     this.mode = mode;
+    if (comment.createdAt !== undefined) {
+      this.timestamp = new Date(comment.createdAt);
+    }
   }
 }
 
@@ -183,15 +188,10 @@ export class ReviewsController {
     this.threadsByCommentId.delete(commentId);
   }
 
-  private setCommentText(commentId: string, text: string): void {
-    for (const thread of this.threadsFor(commentId)) {
+  private rerenderComment(comment: ReviewComment): void {
+    for (const thread of this.threadsFor(comment.id)) {
       thread.comments = [
-        new ReviewNoteComment(
-          commentId,
-          text,
-          vscode.CommentMode.Preview,
-          thread,
-        ),
+        new ReviewNoteComment(comment, vscode.CommentMode.Preview, thread),
       ];
     }
   }
@@ -207,8 +207,7 @@ export class ReviewsController {
     thread.canReply = false;
     thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
     const noteComment = new ReviewNoteComment(
-      comment.id,
-      comment.text,
+      comment,
       vscode.CommentMode.Preview,
       thread,
     );
@@ -259,8 +258,7 @@ export class ReviewsController {
 
     thread.canReply = false;
     const noteComment = new ReviewNoteComment(
-      comment.id,
-      comment.text,
+      comment,
       vscode.CommentMode.Preview,
       thread,
     );
@@ -287,7 +285,12 @@ export class ReviewsController {
   saveComment(comment: ReviewCommentHandle): void {
     const text = String(comment.body);
     this.store.editComment(comment.id, { text }, Date.now());
-    this.setCommentText(comment.id, text);
+    const edited = this.store
+      .getActiveReview()
+      ?.comments.find((c) => c.id === comment.id);
+    if (edited) {
+      this.rerenderComment(edited);
+    }
   }
 
   deleteComment(comment: ReviewCommentHandle): void {
@@ -347,7 +350,7 @@ export class ReviewsController {
       return;
     }
     this.store.editComment(comment.id, { text }, Date.now(), review.id);
-    this.setCommentText(comment.id, text);
+    this.rerenderComment({ ...comment, text });
   }
 
   private disposeAllThreads(): void {

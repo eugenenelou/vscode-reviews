@@ -19,7 +19,7 @@ export interface ReviewStoreOptions {
   onChange?: (change: StoreChange) => void;
 }
 
-export type NewCommentInput = Omit<ReviewComment, "id">;
+export type NewCommentInput = Omit<ReviewComment, "id" | "createdAt">;
 
 const DEFAULT_TIMEOUT_MS = 60 * 60 * 1000;
 
@@ -82,7 +82,11 @@ export class ReviewStore {
   }
 
   addComment(input: NewCommentInput, now: number): ReviewComment {
-    const comment: ReviewComment = { ...input, id: randomUUID() };
+    const comment: ReviewComment = {
+      ...input,
+      id: randomUUID(),
+      createdAt: now,
+    };
     if (!this.active) {
       this.active = {
         id: randomUUID(),

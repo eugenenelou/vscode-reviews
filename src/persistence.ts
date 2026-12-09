@@ -28,6 +28,7 @@ interface DiskComment {
   endLine: number;
   sha?: string;
   text: string;
+  createdAt?: number;
 }
 
 interface DiskReview {
@@ -46,6 +47,9 @@ function toDiskComment(comment: ReviewComment): DiskComment {
     endLine: comment.endLine,
     ...(comment.shortSha ? { sha: comment.shortSha } : {}),
     text: comment.text,
+    ...(comment.createdAt !== undefined
+      ? { createdAt: comment.createdAt }
+      : {}),
   };
 }
 

@@ -543,12 +543,15 @@ export class GuideNoteComment implements vscode.Comment {
   readonly mode = vscode.CommentMode.Preview;
   readonly contextValue = "guideNote";
   readonly body: vscode.MarkdownString;
+  readonly timestamp: Date;
 
   constructor(
     readonly key: string,
     readonly input: NewCommentInput,
+    guideCreatedAt: number,
   ) {
     this.body = new vscode.MarkdownString(input.text);
+    this.timestamp = new Date(guideCreatedAt);
   }
 }
 
@@ -602,6 +605,7 @@ export class GuideNotes {
         found.file,
         note,
         found.sha.slice(0, 7),
+        snapshot.guide.createdAt,
       );
     }
   }
@@ -612,6 +616,7 @@ export class GuideNotes {
     file: GuideFile,
     note: GuideNote,
     shortSha: string,
+    guideCreatedAt: number,
   ): void {
     const key = noteKey(commit, file, note);
     if (this.state.isPromoted(key)) {
@@ -626,13 +631,17 @@ export class GuideNotes {
     thread.label = "Guide";
     thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded;
     thread.comments = [
-      new GuideNoteComment(key, {
-        path: file.path,
-        startLine: note.startLine,
-        endLine: note.endLine,
-        shortSha,
-        text: note.text,
-      }),
+      new GuideNoteComment(
+        key,
+        {
+          path: file.path,
+          startLine: note.startLine,
+          endLine: note.endLine,
+          shortSha,
+          text: note.text,
+        },
+        guideCreatedAt,
+      ),
     ];
     this.threads.push(thread);
   }

@@ -29,6 +29,19 @@ describe("ReviewStore", () => {
     expect(stillActive!.lastActivityAt).toBe(t1);
   });
 
+  it("stamps each comment with its creation time and keeps it across edits", () => {
+    const store = new ReviewStore();
+    const comment = store.addComment(
+      { path: "a.ts", startLine: 1, endLine: 1, text: "first" },
+      1000,
+    );
+    store.editComment(comment.id, { text: "edited" }, 2000);
+
+    const [stored] = store.getActiveReview()!.comments;
+    expect(stored!.createdAt).toBe(1000);
+    expect(stored!.text).toBe("edited");
+  });
+
   it("requires a continue/new prompt only after the idle timeout, and remembers the answer for the same duration", () => {
     const store = new ReviewStore({ timeoutMs: HOUR });
     const t0 = 0;
