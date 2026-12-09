@@ -84,6 +84,11 @@
           "minimum": 0,
           "description": "Wrap a file's reason shown on its own rows at this many characters, since tree rows can't wrap to the view's width. 0 keeps it on one row."
         },
+        "vscode-reviews.guideHideReviewedFiles": {
+          "type": "boolean",
+          "default": false,
+          "description": "Hide reviewed files from the Guide view: every file of a reviewed commit, and files whose changed lines are all seen."
+        },
         "vscode-reviews.storyRequiredTiers": {
           "type": "array",
           "items": {
@@ -237,6 +242,16 @@
       {
         "command": "vscode-reviews.guide.toggleFileReviewed",
         "title": "Reviews: Toggle File Reviewed"
+      },
+      {
+        "command": "vscode-reviews.guide.hideReviewedFiles",
+        "title": "Reviews: Hide Reviewed Files in Guide",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "vscode-reviews.guide.showReviewedFiles",
+        "title": "Reviews: Show Reviewed Files in Guide",
+        "icon": "$(filter-filled)"
       },
       {
         "command": "vscode-reviews.guide.reasonInline",
@@ -418,6 +433,16 @@
         {
           "command": "vscode-reviews.guide.showNotes",
           "when": "view == vscode-reviews.guide && !config.vscode-reviews.guideNotesInline",
+          "group": "navigation@0"
+        },
+        {
+          "command": "vscode-reviews.guide.hideReviewedFiles",
+          "when": "view == vscode-reviews.guide && !config.vscode-reviews.guideHideReviewedFiles",
+          "group": "navigation@0"
+        },
+        {
+          "command": "vscode-reviews.guide.showReviewedFiles",
+          "when": "view == vscode-reviews.guide && config.vscode-reviews.guideHideReviewedFiles",
           "group": "navigation@0"
         },
         {

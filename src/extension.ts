@@ -397,6 +397,14 @@ export function activate(context: vscode.ExtensionContext) {
       "vscode-reviews.guide.reasonSecondLine",
       () => updateSetting("guideFileReason", "secondLine"),
     ),
+    vscode.commands.registerCommand(
+      "vscode-reviews.guide.hideReviewedFiles",
+      () => updateSetting("guideHideReviewedFiles", true),
+    ),
+    vscode.commands.registerCommand(
+      "vscode-reviews.guide.showReviewedFiles",
+      () => updateSetting("guideHideReviewedFiles", false),
+    ),
     vscode.commands.registerCommand("vscode-reviews.guide.showNotes", () =>
       updateSetting("guideNotesInline", true),
     ),
@@ -407,7 +415,8 @@ export function activate(context: vscode.ExtensionContext) {
       if (
         event.affectsConfiguration("vscode-reviews.guideGrouping") ||
         event.affectsConfiguration("vscode-reviews.guideFileReason") ||
-        event.affectsConfiguration("vscode-reviews.guideFileReasonWrap")
+        event.affectsConfiguration("vscode-reviews.guideFileReasonWrap") ||
+        event.affectsConfiguration("vscode-reviews.guideHideReviewedFiles")
       ) {
         guideTree.refresh();
       }

@@ -236,6 +236,22 @@ export function entryFiles(entries: GuideEntry[]): GuideFile[] {
   );
 }
 
+/** The entries with only the files `keep` accepts, dropping groups left empty. */
+export function keepFiles(
+  entries: GuideEntry[],
+  keep: (file: GuideFile) => boolean,
+): GuideEntry[] {
+  return entries.flatMap((e): GuideEntry[] => {
+    if (e.kind === "file") {
+      return keep(e.file) ? [e] : [];
+    }
+    const children = keepFiles(e.children, keep);
+    return children.length
+      ? [{ ...e, files: e.files.filter(keep), children }]
+      : [];
+  });
+}
+
 /** Every non-skip file, most critical tier first, reading order within a tier. */
 export function filesToRead(commit: GuideCommit): GuideFile[] {
   return TIERS.filter((tier) => tier !== "skip").flatMap((tier) =>

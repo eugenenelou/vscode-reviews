@@ -82,7 +82,8 @@ branch commit by commit:
   toggles the file selected in the view, or the one in the focused diff);
   reviewed lines get a green gutter bar in the diff. Finishing a commit's last
   file offers **Mark reviewed**, which moves the review cursor. Reviewed
-  commits are dimmed, the cursor commit carries a green bookmark.
+  commits are dimmed, the cursor commit carries a green bookmark. The filter
+  button in the view title hides reviewed files, leaving what's left to read.
 
 ## Story
 
@@ -110,6 +111,9 @@ as stale until you re-run `/prepare-review`.
   notes as comment threads in diffs.
 - `vscode-reviews.guideFileReason` (default `secondLine`) — show each file's
   reason on a row under it, or `inline` after its path.
+- `vscode-reviews.guideHideReviewedFiles` (default `false`) — hide reviewed
+  files from the Guide view: every file of a reviewed commit, and fully seen
+  files.
 - `vscode-reviews.storyRequiredTiers` (default `["critical"]`) — the tiers
   whose files a story must show in a stop; `validate-guide` warns about each
   such file no stop shows. An empty list turns the check off.

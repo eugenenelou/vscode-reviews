@@ -6,6 +6,7 @@ import {
   entryFiles,
   filesToRead,
   groupFiles,
+  keepFiles,
   latestGuideFor,
   matchGuideCommits,
   parseGuide,
@@ -240,6 +241,24 @@ describe("groupFiles", () => {
     expect(shape(groupFiles(flat, "tierThenTopic"))).toEqual([
       ["review", "", ["a", "b"]],
     ]);
+  });
+});
+
+describe("keepFiles", () => {
+  it("drops the files left out, and the groups that leaves empty", () => {
+    const c = commit({
+      files: [
+        file("api", "review", "auth"),
+        file("model", "critical", "auth"),
+        file("docs", "skim", "docs"),
+      ],
+    });
+    const kept = keepFiles(
+      groupFiles(c, "topicThenTier"),
+      (f) => f.path !== "model" && f.path !== "docs",
+    );
+    expect(shape(kept)).toEqual([["auth", "", [["review", "", ["api"]]]]]);
+    expect(kept[0]?.kind === "group" && kept[0].files.map((f) => f.path)).toEqual(["api"]);
   });
 });
 

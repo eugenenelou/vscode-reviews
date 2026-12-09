@@ -5,6 +5,7 @@ import {
   commitProgress,
   commitReviewState,
   groupFiles,
+  keepFiles,
   latestGuideFor,
   matchGuideCommits,
   noteKey,
@@ -299,6 +300,12 @@ export function guideNotesInline(): boolean {
     .get<boolean>("guideNotesInline", true);
 }
 
+export function guideHideReviewedFiles(): boolean {
+  return vscode.workspace
+    .getConfiguration("vscode-reviews")
+    .get<boolean>("guideHideReviewedFiles", false);
+}
+
 /** Whether the file's reason shows as rows under it rather than after its path. */
 function reasonOnSecondLine(file: GuideFile): boolean {
   return (
@@ -415,6 +422,22 @@ export class GuideTreeProvider implements vscode.TreeDataProvider<GuideTreeNode>
     this.emitter.fire(undefined);
   }
 
+  /** A commit's entries as shown: without reviewed files when they're hidden — all of a reviewed commit's, or fully seen ones. */
+  private visibleEntries(commit: GuideCommit, sha: string): GuideEntry[] {
+    const entries = groupFiles(commit, guideGrouping());
+    if (!guideHideReviewedFiles()) {
+      return entries;
+    }
+    if (this.state.reviewState(sha) !== "unreviewed") {
+      return [];
+    }
+    const marks = this.state.marks();
+    return keepFiles(
+      entries,
+      (f) => fileProgress(marks, this.state.linesOf(commit, f)).state !== "full",
+    );
+  }
+
   private entryNodes(
     commit: GuideCommit,
     sha: string,
@@ -473,7 +496,7 @@ export class GuideTreeProvider implements vscode.TreeDataProvider<GuideTreeNode>
       return this.entryNodes(
         element.commit,
         element.sha,
-        groupFiles(element.commit, guideGrouping()),
+        this.visibleEntries(element.commit, element.sha),
       );
     }
     if (element.kind === "group") {
@@ -547,9 +570,11 @@ export class GuideTreeProvider implements vscode.TreeDataProvider<GuideTreeNode>
     item.resourceUri = commitDecorationUri(sha, state);
     item.contextValue = "guideCommit";
     item.collapsibleState =
-      commit === this.nextToReview()
-        ? vscode.TreeItemCollapsibleState.Expanded
-        : vscode.TreeItemCollapsibleState.Collapsed;
+      guideHideReviewedFiles() && !this.visibleEntries(commit, sha).length
+        ? vscode.TreeItemCollapsibleState.None
+        : commit === this.nextToReview()
+          ? vscode.TreeItemCollapsibleState.Expanded
+          : vscode.TreeItemCollapsibleState.Collapsed;
     if (state === "unreviewed") {
       const { done, total } = commitProgress(
         commit,

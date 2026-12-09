@@ -152,6 +152,10 @@ checkbox checked only when full; checking marks every changed line, unchecking
 clears them. Marks completing a commit's last file offer **Mark reviewed**.
 **Toggle File Reviewed** (`ctrl+alt+r`) flips the file selected in the Guide
 view, or the guide file shown in the focused editor, between full and none.
+A filter button in the view title hides reviewed files
+(`vscode-reviews.guideHideReviewedFiles`, default off): every file of a commit
+at or before the cursor, and full files; groups left empty go too, and a commit
+left with no file shows no expander.
 
 **Diff decorations.** In an editor showing a guide file of an unreviewed commit
 — its commit version (right side), or its parent version as a diff's original
