@@ -1,22 +1,37 @@
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import type { FileLines } from "./core/marks";
+import type { NewCommentInput } from "./core/store";
+import type { ReviewComment } from "./core/types";
 import { excerptLines, storyBody } from "./core/storyHtml";
 import {
+  placeComments,
   stopLines,
   stopState,
   stopViews,
   supportFiles,
+  type CommentTarget,
   type StopView,
 } from "./core/storyModel";
-import { fileAtRevision } from "./cursor";
+import { commitShaOf, fileAtRevision } from "./cursor";
 import type { GuideState } from "./guideView";
 
 /** What the page's script posts. */
 type PageMessage =
   | { type: "markStop"; stop: number; on: boolean }
   | { type: "open"; sha: string; path: string; line: number }
-  | { type: "openBase"; path: string; line: number };
+  | { type: "openBase"; path: string; line: number }
+  | { type: "ready" }
+  | {
+      type: "comment";
+      /** True on a "before" excerpt at the base; sha is then absent. */
+      base: boolean;
+      sha?: string;
+      path: string;
+      startLine: number;
+      endLine: number;
+      text: string;
+    };
 
 export interface StoryActions {
   /** Marks or unmarks the given lines of each file. */
@@ -25,12 +40,22 @@ export interface StoryActions {
   open(sha: string, path: string, line: number): Promise<void>;
   /** Opens a file at the guide's base at a line. */
   openBase(path: string, line: number): Promise<void>;
+  /** Adds a comment to the active review. */
+  comment(input: NewCommentInput): Promise<void>;
+}
+
+/** The active review's comments, which the page shows under the lines they're on. */
+export interface StoryReviews {
+  comments(): readonly ReviewComment[];
+  readonly onDidChange: vscode.Event<void>;
 }
 
 /** The guide's story as a webview page; one panel, re-rendered when the guide changes and updated in place when marks change. */
 export class StoryPanel {
   private static current: StoryPanel | undefined;
   private stops: StopView[] = [];
+  /** The guide base's full sha, resolved at each render. */
+  private baseRevision: string | undefined;
   private readonly disposables: vscode.Disposable[] = [];
 
   static show(
@@ -38,12 +63,19 @@ export class StoryPanel {
     cwd: string,
     extensionUri: vscode.Uri,
     actions: StoryActions,
+    reviews: StoryReviews,
   ): void {
     if (StoryPanel.current) {
       StoryPanel.current.panel.reveal();
       return;
     }
-    StoryPanel.current = new StoryPanel(state, cwd, extensionUri, actions);
+    StoryPanel.current = new StoryPanel(
+      state,
+      cwd,
+      extensionUri,
+      actions,
+      reviews,
+    );
   }
 
   private readonly panel: vscode.WebviewPanel;
@@ -53,6 +85,7 @@ export class StoryPanel {
     private readonly cwd: string,
     private readonly extensionUri: vscode.Uri,
     private readonly actions: StoryActions,
+    private readonly reviews: StoryReviews,
   ) {
     this.panel = vscode.window.createWebviewPanel(
       "vscode-reviews.story",
@@ -74,6 +107,7 @@ export class StoryPanel {
       ),
       state.onDidChange(() => this.render()),
       state.onDidChangeMarks(() => this.postMarks()),
+      reviews.onDidChange(() => this.postComments()),
     );
     this.render();
   }
@@ -92,8 +126,65 @@ export class StoryPanel {
     void this.panel.webview.postMessage({ type: "marks", states: this.states() });
   }
 
+  /** Every code block of the page with the revision its lines are on. */
+  private targets(): CommentTarget[] {
+    const snapshot = this.state.snapshot;
+    const story = snapshot?.guide.story;
+    if (!snapshot || !story) {
+      return [];
+    }
+    const refs = this.stops.flatMap((s) =>
+      s.refs.map((v) => ({
+        sha: v.commit.sha,
+        path: v.path,
+        revision: snapshot.current.get(v.commit) ?? v.commit.sha,
+      })),
+    );
+    const base = this.baseRevision;
+    const before = base
+      ? story.before.flatMap((b) =>
+          b.path ? [{ sha: undefined, path: b.path, revision: base }] : [],
+        )
+      : [];
+    return [...refs, ...before];
+  }
+
+  private postComments(): void {
+    void this.panel.webview.postMessage({
+      type: "comments",
+      comments: placeComments(this.targets(), this.reviews.comments()),
+    });
+  }
+
+  /** The full sha a block's lines are on: the base, or a guide commit's current sha. */
+  private revisionOf(message: { base: boolean; sha?: string }): string | undefined {
+    const snapshot = this.state.snapshot;
+    if (message.base) {
+      return this.baseRevision;
+    }
+    const commit = snapshot?.guide.commits.find((c) => c.sha === message.sha);
+    return commit && (snapshot?.current.get(commit) ?? commit.sha);
+  }
+
   private async receive(message: PageMessage): Promise<void> {
-    if (message.type === "markStop") {
+    if (message.type === "ready") {
+      this.postComments();
+    } else if (message.type === "comment") {
+      const revision = this.revisionOf(message);
+      if (!revision) {
+        void vscode.window.showWarningMessage(
+          "Reviews: couldn't find the revision of these lines; comment not added.",
+        );
+        return;
+      }
+      await this.actions.comment({
+        path: message.path,
+        startLine: message.startLine,
+        endLine: message.endLine,
+        shortSha: revision.slice(0, 7),
+        text: message.text,
+      });
+    } else if (message.type === "markStop") {
       const stop = this.stops[message.stop];
       if (stop) {
         await this.actions.mark(
@@ -102,7 +193,7 @@ export class StoryPanel {
       }
     } else if (message.type === "open") {
       await this.actions.open(message.sha, message.path, message.line);
-    } else {
+    } else if (message.type === "openBase") {
       await this.actions.openBase(message.path, message.line);
     }
   }
@@ -114,6 +205,7 @@ export class StoryPanel {
     const nonce = randomBytes(16).toString("base64");
     const media = (...path: string[]) =>
       webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, ...path));
+    this.baseRevision = guide ? commitShaOf(this.cwd, guide.base) : undefined;
     let body: string;
     if (!guide?.story) {
       this.stops = [];
@@ -145,6 +237,7 @@ export class StoryPanel {
     const mermaid = guide?.story?.map
       ? `<script nonce="${nonce}" src="${media("dist", "media", "mermaid.min.js")}"></script>`
       : "";
-    webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; img-src ${webview.cspSource} data:; font-src ${webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${media("media", "story.css")}"></head><body>${body}${mermaid}<script nonce="${nonce}" src="${media("media", "story.js")}"></script></body></html>`;
+    const highlight = `<script nonce="${nonce}" src="${media("dist", "media", "highlight.min.js")}"></script>`;
+    webview.html = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; img-src ${webview.cspSource} data:; font-src ${webview.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${media("media", "story.css")}"></head><body>${body}${mermaid}${highlight}<script nonce="${nonce}" src="${media("media", "story.js")}"></script></body></html>`;
   }
 }

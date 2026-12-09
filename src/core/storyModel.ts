@@ -21,6 +21,7 @@ import {
   type Snippet,
 } from "./patch";
 import type { StoryRef, StoryStop } from "./story";
+import type { ReviewComment } from "./types";
 
 /** A guide commit's diff; undefined when git can't read it. */
 export type DiffOf = (commit: GuideCommit) => CommitDiff | undefined;
@@ -192,4 +193,54 @@ export function storyWarnings(
     }
   }
   return warnings;
+}
+
+/** A code block of the story page: a file at a revision. */
+export interface CommentTarget {
+  /** The guide commit's sha; undefined for a "before" excerpt at the base. */
+  sha: string | undefined;
+  path: string;
+  /** The full sha whose version of the file the block's lines are on. */
+  revision: string;
+}
+
+/** A review comment placed on the story page's blocks for its file and revision. */
+export interface PlacedComment {
+  id: string;
+  /** The block's guide commit sha; null for the base. */
+  sha: string | null;
+  path: string;
+  startLine: number;
+  endLine: number;
+  text: string;
+}
+
+/** The review comments made on a target's file at its revision, once per distinct target. */
+export function placeComments(
+  targets: CommentTarget[],
+  comments: readonly ReviewComment[],
+): PlacedComment[] {
+  const seen = new Set<string>();
+  const unique = targets.filter((t) => {
+    const key = `${t.sha ?? ""}:${t.path}`;
+    return seen.has(key) ? false : (seen.add(key), true);
+  });
+  return comments.flatMap((c) =>
+    unique
+      .filter(
+        (t) =>
+          t.path === c.path &&
+          c.shortSha !== undefined &&
+          c.shortSha !== "" &&
+          t.revision.startsWith(c.shortSha),
+      )
+      .map((t) => ({
+        id: c.id,
+        sha: t.sha ?? null,
+        path: c.path,
+        startLine: c.startLine,
+        endLine: c.endLine,
+        text: c.text,
+      })),
+  );
 }

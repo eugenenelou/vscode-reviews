@@ -198,7 +198,20 @@ and their stops, Check before you approve (story checks, then commit flags) and
 Support (each commit's files no stop shows, with tier and reason). A ref shows
 its diff lines within 3 lines of its range, or the file's whole diff without
 one, 90 lines at most, gaps between hunks. The page uses VS Code's theme
-colors; no syntax highlighting.
+colors for its chrome, and colors code with the extension's bundled
+highlight.js (language from the file extension; Dark+ or Light+ token colors by
+theme kind). Each side of a diff is highlighted in runs of consecutive lines so
+multi-line strings and comments color right. The code column takes the page's
+full width; prose stays at a readable measure.
+
+**Commenting on the page.** Hovering a snippet or Before line shows a **+** in
+its number gutter; it opens a comment box under the line, and shift-clicking
+another line's **+** in the same table extends the box over the range. The
+comment joins the active review like one typed in an editor, anchored to the
+new-side line numbers (a deleted line counts as the new-side line it sits
+before) at the commit's current sha, or at `base` for a Before excerpt. The
+active review's comments on a block's file and revision show under their last
+visible line; clicking one opens the diff, where it can be edited or deleted.
 
 Clicking a snippet line or its file header opens that commit's parent..commit
 diff of the file, cursor on the line (a deleted line goes to the new-side line

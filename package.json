@@ -526,7 +526,7 @@
     ]
   },
   "scripts": {
-    "compile": "tsc -p ./ && node -e \"require('fs').mkdirSync('dist/media',{recursive:true});require('fs').copyFileSync('node_modules/mermaid/dist/mermaid.min.js','dist/media/mermaid.min.js')\"",
+    "compile": "tsc -p ./ && node -e \"require('fs').mkdirSync('dist/media',{recursive:true});require('fs').copyFileSync('node_modules/mermaid/dist/mermaid.min.js','dist/media/mermaid.min.js');require('fs').copyFileSync('node_modules/@highlightjs/cdn-assets/highlight.min.js','dist/media/highlight.min.js')\"",
     "test": "vitest run",
     "package": "pnpm run compile && vsce package --no-dependencies"
   },
@@ -538,6 +538,7 @@
     "vitest": "^2.0.0"
   },
   "dependencies": {
+    "@highlightjs/cdn-assets": "^11.12.0",
     "mermaid": "^11.17.2"
   }
 }

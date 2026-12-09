@@ -133,3 +133,12 @@ export function fileAtRevision(
     return undefined;
   }
 }
+
+/** A ref's full commit sha; undefined when it doesn't name a commit. */
+export function commitShaOf(cwd: string, ref: string): string | undefined {
+  try {
+    return resolveCommit(cwd, ref);
+  } catch {
+    return undefined;
+  }
+}

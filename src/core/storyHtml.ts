@@ -71,7 +71,7 @@ function row(
 ): string {
   const sign = kind === "add" ? "+" : kind === "del" ? "−" : " ";
   const target = line === undefined ? "" : ` data-line="${line}"`;
-  return `<tr class="${kind}"${target}><td class="no">${oldNo}</td><td class="no">${newNo}</td><td class="code"><span class="sign">${sign}</span>${esc(text)}</td></tr>`;
+  return `<tr class="${kind}"${target}><td class="no">${oldNo}</td><td class="no">${newNo}</td><td class="code"><span class="sign">${sign}</span><span class="src">${esc(text)}</span></td></tr>`;
 }
 
 export type SplitRow =
@@ -112,7 +112,7 @@ function half(line: DiffLine | undefined, side: "old" | "new"): string {
     side === "old"
       ? line.kind === "add" ? "" : line.oldNo
       : line.kind === "del" ? "" : line.newNo;
-  return `<td class="no ${line.kind}">${no}</td><td class="code ${line.kind}" data-line="${targetLine(line)}">${esc(line.text)}</td>`;
+  return `<td class="no ${line.kind}">${no}</td><td class="code ${line.kind}" data-line="${targetLine(line)}"><span class="src">${esc(line.text)}</span></td>`;
 }
 
 function splitTable(lines: SnippetLine[]): string {

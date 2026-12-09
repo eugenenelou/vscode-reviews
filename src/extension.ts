@@ -167,12 +167,14 @@ export function activate(context: vscode.ExtensionContext) {
   const fileStore = initFileStore();
   installGuideValidator(context.extensionPath);
   let treeProvider: ReviewsTreeProvider | undefined;
+  const reviewsChanged = new vscode.EventEmitter<void>();
   const store = new ReviewStore({
     timeoutMs: getIdleTimeoutMs(),
     initialState: loadReviews(fileStore.dir),
     onChange: (change) => {
       applyChange(fileStore.dir, change);
       treeProvider?.refresh();
+      reviewsChanged.fire();
     },
   });
 
@@ -285,6 +287,7 @@ export function activate(context: vscode.ExtensionContext) {
     );
 
   context.subscriptions.push(
+    reviewsChanged,
     reviews,
     treeView,
     guideNotes,
@@ -309,6 +312,10 @@ export function activate(context: vscode.ExtensionContext) {
             await openAndReveal(revisionUri(root, path, base), line - 1);
           }
         },
+        comment: (input) => reviews.addComment(input),
+      }, {
+        comments: () => store.getActiveReview()?.comments ?? [],
+        onDidChange: reviewsChanged.event,
       });
     }),
     guideView,

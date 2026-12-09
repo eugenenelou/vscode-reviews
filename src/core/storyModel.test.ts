@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseGuide, type Guide } from "./guide";
 import { parseCommitShow } from "./patch";
 import {
+  placeComments,
   requiredTiers,
   stopLines,
   stopState,
@@ -141,5 +142,40 @@ describe("supportFiles", () => {
     expect(support.map((c) => c.files.map((f) => f.path))).toEqual([
       ["src/a.ts", "lock.json"],
     ]);
+  });
+});
+
+describe("placeComments", () => {
+  const comment = (over: object) => ({
+    id: "c1",
+    path: "src/a.ts",
+    startLine: 2,
+    endLine: 3,
+    shortSha: "bbbbbbb",
+    text: "hm",
+    ...over,
+  });
+  const target = { sha: SHA, path: "src/a.ts", revision: "b".repeat(40) };
+
+  it("places a comment on each block of its file at its revision, once per block", () => {
+    const base = { sha: undefined, path: "src/a.ts", revision: "b".repeat(40) };
+    expect(placeComments([target, target, base], [comment({})])).toEqual([
+      { id: "c1", sha: SHA, path: "src/a.ts", startLine: 2, endLine: 3, text: "hm" },
+      { id: "c1", sha: null, path: "src/a.ts", startLine: 2, endLine: 3, text: "hm" },
+    ]);
+  });
+
+  it("skips comments on another file, another revision or no revision", () => {
+    expect(
+      placeComments(
+        [target],
+        [
+          comment({ path: "src/b.ts" }),
+          comment({ shortSha: "ccccccc" }),
+          comment({ shortSha: undefined }),
+          comment({ shortSha: "" }),
+        ],
+      ),
+    ).toEqual([]);
   });
 });

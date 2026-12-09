@@ -23,7 +23,8 @@ nav a:hover { background: var(--vscode-list-hoverBackground); }
 .navch { font-weight: 600; margin-top: 10px; }
 .navstop { padding-left: 18px !important; color: var(--muted) !important; position: relative; }
 .navstop.critical::before { content: ""; position: absolute; left: 7px; top: 11px; width: 6px; height: 6px; border-radius: 50%; background: var(--crit); }
-main { flex: 1; min-width: 0; max-width: 1500px; padding: 28px 40px 120px; }
+main { flex: 1; min-width: 0; padding: 28px 40px 120px; }
+main p, .blurb, .note, #checks ul { max-width: 110ch; }
 h1 { margin: 0 0 6px; font-size: 26px; }
 .meta { color: var(--muted); font-size: 13px; }
 .ticket { font-weight: 600; margin-right: 10px; }
@@ -50,7 +51,7 @@ p code, li code { font-family: var(--mono); font-size: 13px; background: var(--v
 table { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: var(--vscode-editor-font-size, 12.5px); line-height: 1.45; }
 td { padding: 0 8px; vertical-align: top; }
 tr[data-line], td[data-line] { cursor: pointer; }
-tr[data-line]:hover td.code, td.code[data-line]:hover { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+tr[data-line]:not(.ccomment):hover td.code, td.code[data-line]:hover { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 body.unified table.split, body:not(.unified) table.unified { display: none; }
 table.split { table-layout: fixed; }
 table.split col.nocol { width: 4.5em; }
@@ -63,7 +64,7 @@ table.split td.code + td.no { border-left: 1px solid var(--line); }
 .layout { float: right; display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 .layout button { background: none; color: var(--muted); border: none; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
 .layout button.active { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
-td.no { width: 1%; color: var(--vscode-editorLineNumber-foreground, var(--muted)); text-align: right; user-select: none; white-space: nowrap; }
+td.no { position: relative; width: 1%; color: var(--vscode-editorLineNumber-foreground, var(--muted)); text-align: right; user-select: none; white-space: nowrap; }
 td.code { white-space: pre-wrap; word-break: break-word; }
 .sign { user-select: none; color: var(--muted); margin-right: 6px; }
 tr.add { background: var(--add); }
@@ -83,3 +84,47 @@ summary h2 { display: inline; border: none; }
 .tier { display: inline-block; width: 62px; font-size: 11px; text-transform: uppercase; color: var(--muted); }
 .tier.critical { color: var(--crit); }
 pre.mermaid { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; text-align: center; }
+
+/* Line comments */
+.addcomment { display: none; position: absolute; left: 2px; top: 1px; z-index: 1; width: 18px; height: 18px; padding: 0; border: none; border-radius: 4px; background: var(--vscode-button-background); color: var(--vscode-button-foreground); font: 700 14px/18px var(--vscode-font-family); cursor: pointer; }
+.diff:hover .addcomment { display: block; }
+.addcomment:hover { background: var(--vscode-button-hoverBackground, var(--vscode-button-background)); }
+tr.picked td.code, td.code.picked { background-image: linear-gradient(var(--sel), var(--sel)); box-shadow: inset 3px 0 0 var(--vscode-focusBorder); }
+tr.cform > td, tr.ccomment > td { padding: 8px 10px; background: var(--panel); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-family: var(--vscode-font-family); font-size: 13px; line-height: 1.5; white-space: normal; }
+tr.ccomment { cursor: pointer; }
+.crange, .chead { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.cbox textarea { display: block; width: 100%; min-height: 72px; resize: vertical; padding: 6px 8px; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--line)); border-radius: 4px; }
+.cbox textarea:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.cactions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+.cactions button { padding: 3px 12px; border: none; border-radius: 3px; font: inherit; cursor: pointer; background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+.cactions button.secondary { background: var(--vscode-button-secondaryBackground, transparent); color: var(--vscode-button-secondaryForeground, var(--fg)); }
+.ccard { border-left: 3px solid var(--accent); padding: 2px 10px; }
+.ctext { white-space: pre-wrap; word-break: break-word; }
+
+/* Syntax colors (highlight.js classes), Dark+ and Light+ palettes */
+body {
+  --sel: var(--vscode-editor-selectionHighlightBackground, rgba(173, 214, 255, 0.25));
+  --hl-keyword: #569cd6; --hl-control: #c586c0; --hl-string: #ce9178; --hl-number: #b5cea8;
+  --hl-comment: #6a9955; --hl-function: #dcdcaa; --hl-type: #4ec9b0; --hl-variable: #9cdcfe;
+  --hl-regexp: #d16969; --hl-tag: #569cd6; --hl-attr: #9cdcfe;
+}
+body.vscode-light, body.vscode-high-contrast-light {
+  --hl-keyword: #0000ff; --hl-control: #af00db; --hl-string: #a31515; --hl-number: #098658;
+  --hl-comment: #008000; --hl-function: #795e26; --hl-type: #267f99; --hl-variable: #001080;
+  --hl-regexp: #811f3f; --hl-tag: #800000; --hl-attr: #e50000;
+}
+.hljs-keyword, .hljs-literal, .hljs-symbol, .hljs-selector-tag { color: var(--hl-keyword); }
+.hljs-meta, .hljs-meta .hljs-keyword, .hljs-doctag { color: var(--hl-control); }
+.hljs-string, .hljs-meta .hljs-string, .hljs-char.escape_, .hljs-addition { color: var(--hl-string); }
+.hljs-number { color: var(--hl-number); }
+.hljs-comment, .hljs-quote { color: var(--hl-comment); font-style: italic; }
+.hljs-title.function_, .hljs-title.function_.invoke__ { color: var(--hl-function); }
+.hljs-title, .hljs-title.class_, .hljs-type, .hljs-built_in, .hljs-class .hljs-title { color: var(--hl-type); }
+.hljs-variable, .hljs-params, .hljs-property, .hljs-attr, .hljs-template-variable, .hljs-variable.language_ { color: var(--hl-variable); }
+.hljs-variable.language_ { color: var(--hl-keyword); }
+.hljs-regexp, .hljs-link { color: var(--hl-regexp); }
+.hljs-name, .hljs-selector-id, .hljs-selector-class { color: var(--hl-tag); }
+.hljs-attribute { color: var(--hl-attr); }
+.hljs-subst { color: var(--fg); }
+.hljs-section, .hljs-strong { font-weight: 600; }
+.hljs-emphasis { font-style: italic; }
