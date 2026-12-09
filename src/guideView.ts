@@ -4,7 +4,6 @@ import * as vscode from "vscode";
 import {
   commitProgress,
   commitReviewState,
-  fileKey,
   groupFiles,
   latestGuideFor,
   matchGuideCommits,
@@ -21,14 +20,23 @@ import {
 } from "./core/guide";
 import { wrapText } from "./core/format";
 import { parseLocation } from "./core/location";
+import { fileProgress, type FileLines, type FileState } from "./core/marks";
+import { diffCache } from "./core/patch";
 import type { NewCommentInput } from "./core/store";
-import { branchHistory, currentBranch, cursorSha } from "./cursor";
+import { commitFileLines, type DiffOf } from "./core/storyModel";
+import {
+  branchHistory,
+  commitDiff,
+  currentBranch,
+  cursorSha,
+} from "./cursor";
 import { commitDiffSides, diffTitle } from "./diff";
 import { isDiffOriginalSide } from "./reviews";
 
-const CHECKED_KEY = "vscode-reviews.guide.checked";
+const MARKS_KEY = "vscode-reviews.guide.checked";
 const PROMOTED_KEY = "vscode-reviews.guide.promoted";
 const DECORATION_SCHEME = "vscode-reviews-guide";
+const FILE_DECORATION_SCHEME = "vscode-reviews-guide-file";
 
 export interface GuideSnapshot {
   guide: Guide;
@@ -42,12 +50,19 @@ type GuideLoad =
   | { kind: "message"; text: string; detail?: string }
   | { kind: "ok"; snapshot: GuideSnapshot; invalid: string[] };
 
-/** Loads the current branch's newest guide and owns the per-workspace checked/promoted sets. */
+/** Loads the current branch's newest guide and owns the per-workspace review marks and promoted notes. */
 export class GuideState {
   private load: GuideLoad = { kind: "message", text: "Loading…" };
   private loadSignature = "";
   private readonly emitter = new vscode.EventEmitter<void>();
   readonly onDidChange = this.emitter.event;
+  private readonly marksEmitter = new vscode.EventEmitter<void>();
+  readonly onDidChangeMarks = this.marksEmitter.event;
+  private readonly diffs = diffCache((sha) => commitDiff(this.cwd, sha));
+
+  /** A guide commit's diff, read at its sha on the branch now. */
+  readonly diffOf: DiffOf = (commit) =>
+    this.diffs(this.snapshot?.current.get(commit) ?? commit.sha);
 
   constructor(
     readonly guidesDir: string,
@@ -156,21 +171,17 @@ export class GuideState {
       : "unreviewed";
   }
 
-  checked(): Set<string> {
-    return new Set(this.memento.get<string[]>(CHECKED_KEY, []));
+  linesOf(commit: GuideCommit, file: Pick<GuideFile, "path">): FileLines {
+    return commitFileLines(commit, file.path, this.diffOf(commit));
   }
 
-  async setChecked(keys: { key: string; on: boolean }[]): Promise<void> {
-    const checked = this.checked();
-    for (const { key, on } of keys) {
-      if (on) {
-        checked.add(key);
-      } else {
-        checked.delete(key);
-      }
-    }
-    await this.memento.update(CHECKED_KEY, [...checked]);
-    this.emitter.fire();
+  marks(): Set<string> {
+    return new Set(this.memento.get<string[]>(MARKS_KEY, []));
+  }
+
+  async setMarks(marks: ReadonlySet<string>): Promise<void> {
+    await this.memento.update(MARKS_KEY, [...marks]);
+    this.marksEmitter.fire();
   }
 
   isPromoted(key: string): boolean {
@@ -205,6 +216,43 @@ export function guideFileAt(
     const sha = snapshot.current.get(commit);
     const file = commit.files.find((f) => f.path === relPath);
     if (sha?.startsWith(shortSha) && file) {
+      return { kind: "file", commit, sha, file };
+    }
+  }
+  return undefined;
+}
+
+/** The guide file a diff's original side shows: that file at a guide commit's parent. */
+export function guideFileBefore(
+  state: GuideState,
+  uri: vscode.Uri,
+  workspaceRoot: string,
+): GuideFileNode | undefined {
+  const snapshot = state.snapshot;
+  if (
+    !snapshot ||
+    (uri.scheme !== "git" && uri.scheme !== "gitlens") ||
+    !isDiffOriginalSide(uri)
+  ) {
+    return undefined;
+  }
+  const { relPath, shortSha } = parseLocation(uri.toString(), workspaceRoot);
+  if (!shortSha) {
+    return undefined;
+  }
+  for (const commit of snapshot.guide.commits) {
+    const sha = snapshot.current.get(commit);
+    const diff = state.diffOf(commit);
+    const fileDiff = diff?.files.get(relPath);
+    if (
+      !sha ||
+      !diff?.parents[0]?.startsWith(shortSha) ||
+      fileDiff?.oldPath !== relPath
+    ) {
+      continue;
+    }
+    const file = commit.files.find((f) => diff.files.get(f.path) === fileDiff);
+    if (file) {
       return { kind: "file", commit, sha, file };
     }
   }
@@ -307,9 +355,27 @@ function commitDecorationUri(
   });
 }
 
-/** Dims reviewed commits and colors the cursor commit; ThemeIcon colors can't reach the label. */
+/** Its query carries the state, so a state change is a new URI and needs no change event. */
+function fileDecorationUri(path: string, state: FileState): vscode.Uri {
+  return vscode.Uri.from({
+    scheme: FILE_DECORATION_SCHEME,
+    path: `/${path}`,
+    query: state,
+  });
+}
+
+const FILE_BADGES: Record<FileState, vscode.FileDecoration> = {
+  none: new vscode.FileDecoration("○", "not reviewed"),
+  partial: new vscode.FileDecoration("◐", "partly reviewed"),
+  full: new vscode.FileDecoration("✓", "reviewed"),
+};
+
+/** Dims reviewed commits, colors the cursor commit, badges files by review state; ThemeIcon colors can't reach the label. */
 export const guideDecorations: vscode.FileDecorationProvider = {
   provideFileDecoration(uri) {
+    if (uri.scheme === FILE_DECORATION_SCHEME) {
+      return FILE_BADGES[uri.query as FileState];
+    }
     if (uri.scheme !== DECORATION_SCHEME) {
       return undefined;
     }
@@ -342,6 +408,7 @@ export class GuideTreeProvider implements vscode.TreeDataProvider<GuideTreeNode>
     private readonly rootUri: vscode.Uri,
   ) {
     state.onDidChange(() => this.refresh());
+    state.onDidChangeMarks(() => this.refresh());
   }
 
   refresh(): void {
@@ -484,7 +551,11 @@ export class GuideTreeProvider implements vscode.TreeDataProvider<GuideTreeNode>
         ? vscode.TreeItemCollapsibleState.Expanded
         : vscode.TreeItemCollapsibleState.Collapsed;
     if (state === "unreviewed") {
-      const { done, total } = commitProgress(commit, this.state.checked());
+      const { done, total } = commitProgress(
+        commit,
+        this.state.marks(),
+        (f) => this.state.linesOf(commit, f),
+      );
       item.description = `${short} · ${done}/${total}${flags}`;
       item.iconPath = new vscode.ThemeIcon("git-commit");
     } else if (state === "cursor") {
@@ -515,8 +586,15 @@ export class GuideTreeProvider implements vscode.TreeDataProvider<GuideTreeNode>
       ? `${file.notes.length} note${file.notes.length === 1 ? "" : "s"}`
       : "";
     const secondLine = reasonOnSecondLine(file);
+    const progress =
+      this.state.reviewState(sha) === "unreviewed"
+        ? fileProgress(this.state.marks(), this.state.linesOf(commit, file))
+        : undefined;
     item.description = [
       commit.files[0] === file ? "★ start here" : "",
+      progress?.state === "partial"
+        ? `${progress.seen}/${progress.total} lines`
+        : "",
       secondLine ? "" : file.reason,
       notes,
     ]
@@ -524,10 +602,12 @@ export class GuideTreeProvider implements vscode.TreeDataProvider<GuideTreeNode>
       .join(" · ");
     item.tooltip = file.reason;
     item.contextValue = "guideFile";
-    if (this.state.reviewState(sha) === "unreviewed") {
-      item.checkboxState = this.state.checked().has(fileKey(commit, file))
-        ? vscode.TreeItemCheckboxState.Checked
-        : vscode.TreeItemCheckboxState.Unchecked;
+    if (progress) {
+      item.resourceUri = fileDecorationUri(file.path, progress.state);
+      item.checkboxState =
+        progress.state === "full"
+          ? vscode.TreeItemCheckboxState.Checked
+          : vscode.TreeItemCheckboxState.Unchecked;
     }
     item.command = openFileCommand({ kind: "file", commit, sha, file });
     return item;
@@ -542,29 +622,39 @@ function openFileCommand(node: GuideFileNode): vscode.Command {
   };
 }
 
-/** Opens one file's diff in the commit, on its first note's line. */
-export async function openGuideFile(
+/** Opens one file's diff in the commit, cursor on a 1-indexed line of the commit's version. */
+export async function openCommitDiff(
   root: vscode.WorkspaceFolder,
   sha: string,
-  file: GuideFile,
+  path: string,
+  line: number,
 ): Promise<void> {
-  const sides = await commitDiffSides(root, sha, file.path);
+  const sides = await commitDiffSides(root, sha, path);
   if (!sides) {
     vscode.window.showErrorMessage(
       "Reviews: no Git repository for this workspace.",
     );
     return;
   }
-  const line = Math.max((file.notes[0]?.startLine ?? 1) - 1, 0);
+  const at = Math.max(line - 1, 0);
   await vscode.commands.executeCommand(
     "vscode.diff",
     sides.left,
     sides.right,
-    diffTitle(file.path, sha),
+    diffTitle(path, sha),
     {
-      selection: new vscode.Range(line, 0, line, 0),
+      selection: new vscode.Range(at, 0, at, 0),
     },
   );
+}
+
+/** Opens one file's diff in the commit, on its first note's line. */
+export async function openGuideFile(
+  root: vscode.WorkspaceFolder,
+  sha: string,
+  file: GuideFile,
+): Promise<void> {
+  await openCommitDiff(root, sha, file.path, file.notes[0]?.startLine ?? 1);
 }
 
 /** Opens files of the commit as one multi-diff editor, in the given order. */

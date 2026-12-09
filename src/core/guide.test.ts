@@ -14,6 +14,7 @@ import {
   type GuideFile,
   type Tier,
 } from "./guide";
+import { fileLines } from "./marks";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -60,6 +61,73 @@ function commit(overrides: Partial<GuideCommit> = {}): GuideCommit {
 }
 
 describe("parseGuide", () => {
+  it("parses a story, resolving short ref shas; the story and commit flags are optional", () => {
+    const raw = rawGuide({
+      story: {
+        title: "t",
+        why: "w",
+        chapters: [
+          {
+            title: "c",
+            stops: [{ title: "s", code: [{ sha: "aaaaaaa", path: "src/a.ts" }] }],
+          },
+        ],
+      },
+    });
+    const story = parseGuide("g1", raw).story!;
+    expect(story.chapters[0]?.stops[0]?.code[0]?.sha).toBe(SHA_A);
+    expect(story.chapters[0]?.stops[0]?.importance).toBe("normal");
+    expect(story.before).toEqual([]);
+    expect(story.checks).toEqual([]);
+    expect(parseGuide("g1", rawGuide()).story).toBeUndefined();
+  });
+
+  it("names the offending story field", () => {
+    const story = (stop: Record<string, unknown>) =>
+      rawGuide({
+        story: { title: "t", why: "w", chapters: [{ title: "c", stops: [stop] }] },
+      });
+    const where = "guide.story.chapters[0].stops[0]";
+    expect(() =>
+      parseGuide("g1", story({ title: "s", code: [{ sha: "bbbbbbb", path: "x" }] })),
+    ).toThrow(`${where}.code[0].sha: expected the sha (or a prefix of 4+ characters) of a guide commit`);
+    expect(() =>
+      parseGuide("g1", story({ title: "s", importance: "urgent" })),
+    ).toThrow(`${where}.importance: expected one of critical, normal, context`);
+    expect(() =>
+      parseGuide(
+        "g1",
+        story({ title: "s", code: [{ sha: SHA_A, path: "x", startLine: 5, endLine: 2 }] }),
+      ),
+    ).toThrow(`${where}.code[0]: endLine is before startLine`);
+    expect(() =>
+      parseGuide("g1", story({ title: "s", code: [{ sha: SHA_A, path: "x", endLine: 2 }] })),
+    ).toThrow(`${where}.code[0].endLine: needs a startLine`);
+    expect(() =>
+      parseGuide("g1", rawGuide({ story: { title: "t", why: "w", chapters: [], before: [{ text: "x", line: 3 }] } })),
+    ).toThrow("guide.story.before[0].path: expected a string with line or endLine");
+    expect(() =>
+      parseGuide("g1", rawGuide({ story: { title: "t", chapters: [] } })),
+    ).toThrow("guide.story.why: expected a string");
+  });
+
+  it("refuses a ref sha prefix matching several guide commits", () => {
+    const raw = rawGuide();
+    const second = { ...raw.commits[0]!, sha: "a".repeat(39) + "b" };
+    const guide = {
+      ...raw,
+      commits: [raw.commits[0], second],
+      story: {
+        title: "t",
+        why: "w",
+        chapters: [{ title: "c", stops: [{ title: "s", code: [{ sha: "aaaa", path: "x" }] }] }],
+      },
+    };
+    expect(() => parseGuide("g1", guide)).toThrow(
+      "guide.story.chapters[0].stops[0].code[0].sha: matches several guide commits",
+    );
+  });
+
   it("parses a guide, defaulting flags, notes and a note's endLine", () => {
     const guide = parseGuide("g1", rawGuide());
     expect(guide.id).toBe("g1");
@@ -238,15 +306,20 @@ describe("commitReviewState", () => {
 });
 
 describe("commitProgress", () => {
-  it("counts checked files by patch-id key", () => {
+  it("counts files whose changed lines are all seen", () => {
     const c = commit({
       files: [
         { path: "a", tier: "review", reason: "", notes: [] },
         { path: "b", tier: "review", reason: "", notes: [] },
       ],
     });
-    const checked = new Set([fileKey(c, c.files[0]!)]);
-    expect(commitProgress(c, checked)).toEqual({ done: 1, total: 2 });
+    const linesOf = (f: GuideFile) =>
+      fileLines(fileKey(c, f), [
+        { side: "+", line: 1 },
+        { side: "-", line: 2 },
+      ]);
+    const marks = new Set(["p1:a", "p1:b:+1"]);
+    expect(commitProgress(c, marks, linesOf)).toEqual({ done: 1, total: 2 });
     expect(fileKey(c, c.files[0]!)).toBe("p1:a");
   });
 });

@@ -29,6 +29,16 @@ describe("guideError", () => {
     );
   });
 
+  it("names the offending story field", () => {
+    const guide = {
+      ...valid,
+      story: { title: "t", why: "w", chapters: [{ title: "c", stops: [{ title: "s", code: [{ sha: "a".repeat(7) }] }] }] },
+    };
+    expect(guideError(JSON.stringify(guide))).toBe(
+      "guide.story.chapters[0].stops[0].code[0].path: expected a string",
+    );
+  });
+
   it("reports malformed JSON", () => {
     expect(guideError("{")).toMatch(/^invalid JSON: /);
   });

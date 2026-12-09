@@ -116,7 +116,8 @@ here"); tiers are `critical`, `review`, `skim`, `skip`; note lines are
 1-indexed on the commit's version. A file's `topic` groups it by concern;
 `topics` and `tiers` hold a short review hint per group, keyed by topic name or
 tier. `flags`, `topic`, `topics`, `tiers`, `notes` and a note's `endLine` are
-optional. An invalid file is listed in the view with the offending field.
+optional. An optional top-level `story` narrates the branch (see Story). An
+invalid file is listed in the view with the offending field.
 
 **Matching.** Each guide commit is located in the branch history (`base..HEAD`,
 or the last 200 commits when `base` left `HEAD`'s history) by sha, else by
@@ -128,7 +129,8 @@ or topic then tier (`vscode-reviews.guideGrouping`, toggled from the view
 title); topics are left out when the commit has a single one, and files without a topic
 group under "Other", last. Tiers carry a colored dot (red, yellow, gray; a
 group of skips starts collapsed). A group row shows its hint, or its file count
-without one. A commit row shows its short sha and checked-file progress;
+without one. A commit row shows its short sha and how many of its files are
+fully reviewed;
 its tooltip holds the summary and flags. Clicking a file opens its
 parent..commit diff, on its first note. A file's reason shows on a row under
 it, or after its path (`vscode-reviews.guideFileReason`, toggled from the view
@@ -136,11 +138,25 @@ title). A commit or group row opens its files
 as one multi-diff editor (`vscode.changes`) in display order; a commit's skips
 are left out.
 
-**Checked files.** Files of unreviewed commits have checkboxes, persisted in
-workspace state keyed by patch-id + path so they survive a rebase. Checking a
-commit's last file offers **Mark reviewed**. **Toggle File Reviewed**
-(`ctrl+alt+r`) flips the check of the file selected in the Guide view, or of
-the guide file shown in the focused editor.
+**Review marks.** The unit of review is the changed line: a commit file's
+changed lines are its diff in that commit, added lines by new-side number,
+deleted lines by old-side number. Seen lines persist in workspace state keyed
+`<patch-id>:<path>:+<n>` / `<patch-id>:<path>:-<n>`, so they survive a rebase.
+A fully seen file is stored as `<patch-id>:<path>` alone — the key file checks
+used before line marks, so earlier progress reads as fully seen. A file with no
+changed line (binary, mode change, pure rename) is seen only once checked.
+
+A file is **none**, **partial** or **full** by seen/changed lines. Files of
+unreviewed commits carry a badge (○ ◐ ✓), "seen/total lines" when partial, and a
+checkbox checked only when full; checking marks every changed line, unchecking
+clears them. Marks completing a commit's last file offer **Mark reviewed**.
+**Toggle File Reviewed** (`ctrl+alt+r`) flips the file selected in the Guide
+view, or the guide file shown in the focused editor, between full and none.
+
+**Diff decorations.** In an editor showing a guide file of an unreviewed commit
+— its commit version (right side), or its parent version as a diff's original
+side — seen changed lines get a green gutter bar and an overview-ruler mark,
+live as marks change.
 
 **Cursor.** The view reads `rv/<branch>`: commits up to it are reviewed
 (dimmed, check icon, no checkboxes), the cursor commit gets a green bookmark,
@@ -153,6 +169,48 @@ the matching commit's version of the file (a separate comment controller with
 no commenting ranges). **Add to Review** on a note copies it into the active
 review as an ordinary comment and hides the note from then on. An eye button in the view
 title toggles notes in diffs on and off (`vscode-reviews.guideNotesInline`).
+
+### Story
+
+The guide's optional `story` tells the branch as one narrative, read before
+any code. Its shape and authoring rules belong to the `/prepare-review` skill:
+
+```json
+{ "title": "…", "ticket": { "id": "PIS-1", "url": "…" }, "why": "…",
+  "before": [{ "text": "…", "path": "a.py", "line": 10, "endLine": 20 }],
+  "map": "flowchart LR …",
+  "chapters": [{ "title": "…", "blurb": "…", "stops": [{ "title": "…",
+    "importance": "critical", "prose": "…",
+    "code": [{ "sha": "<sha or prefix>", "path": "a.py", "startLine": 3, "endLine": 9, "note": "…" }] }] }],
+  "checks": ["…"] }
+```
+
+`ticket`, `before`, `map`, `checks`, a chapter's `blurb`, a stop's
+`importance` (default `normal`), `prose` and `code`, and a ref's lines and
+`note` are optional. A ref's `sha` is a guide commit's sha or a unique prefix of
+4+ characters; anything else is invalid.
+
+**Story page.** When the guide has a story, the Guide view title shows **Open
+Story**: a webview panel with side navigation and, in order, Why, Before this
+branch (each item's code at `base`, 25 lines at most), Map (Mermaid, rendered
+by the extension's bundled copy under a nonce-only script CSP), the chapters
+and their stops, Check before you approve (story checks, then commit flags) and
+Support (each commit's files no stop shows, with tier and reason). A ref shows
+its diff lines within 3 lines of its range, or the file's whole diff without
+one, 90 lines at most, gaps between hunks. The page uses VS Code's theme
+colors; no syntax highlighting.
+
+Clicking a snippet line or its file header opens that commit's parent..commit
+diff of the file, cursor on the line (a deleted line goes to the new-side line
+it sits before); a Before line opens the file at `base`. Each stop has a
+**reviewed** checkbox marking the changed lines its snippets show, and only
+those; it is checked when they are all seen, mixed when some are. The page and
+the tree update each other live.
+
+**validate-guide.** `validate-guide <guide.json> [repo root]` checks the shape,
+story included. With a repo root it also warns about a ref whose file isn't in
+its commit's diff, a range with no changed line, and a `critical` or
+`review` file no stop shows, exiting non-zero on any.
 
 ### Prompt format
 
@@ -186,13 +244,21 @@ vitest:
 - review cursor — tag name, patch-id output parsing and matching, GitLens
   commit-node shape;
 - review guide — guide parsing and validation errors, nested grouping, sha /
-  patch-id matching, reviewed state against the cursor, checked progress;
+  patch-id matching, reviewed state against the cursor, commit progress;
+- review marks — changed-line extraction from `git show` output (adds,
+  deletes, renames, added, deleted and binary files), file states, legacy file
+  keys read as fully seen, the stored form of full and partial files;
+- story — story parsing errors and ref sha resolution, snippet slicing, the
+  line set a stop marks and its derived state, Support files and the
+  validator's warnings, excerpts and inline markdown escaping;
 - URI parsing — GitLens/native-diff URI → repo-relative path + short sha;
   the revision-URI round-trip (`buildRevisionUri` ↔ `parseLocation`) is
   unit-tested to pin that both agree on the same URI shape.
 
-VSCode wiring (Comment API, sidebar tree, clipboard) is verified manually; no
-`@vscode/test-electron` harness at prototype stage.
+VSCode wiring (Comment API, sidebar tree, clipboard, story webview, editor
+decorations) is verified manually; no `@vscode/test-electron` harness at
+prototype stage. The story page's HTML is pure core output, so it can be
+previewed in a browser outside VS Code.
 
 ## Out of scope
 

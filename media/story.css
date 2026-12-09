@@ -1,0 +1,85 @@
+:root {
+  --bg: var(--vscode-editor-background);
+  --fg: var(--vscode-editor-foreground);
+  --muted: var(--vscode-descriptionForeground);
+  --line: var(--vscode-panel-border, var(--vscode-widget-border, rgba(128, 128, 128, 0.35)));
+  --panel: var(--vscode-sideBar-background, var(--vscode-editorWidget-background));
+  --add: var(--vscode-diffEditor-insertedLineBackground, rgba(155, 185, 85, 0.2));
+  --del: var(--vscode-diffEditor-removedLineBackground, rgba(255, 0, 0, 0.2));
+  --addno: var(--vscode-diffEditorGutter-insertedLineBackground, var(--vscode-diffEditor-insertedTextBackground, rgba(155, 185, 85, 0.3)));
+  --delno: var(--vscode-diffEditorGutter-removedLineBackground, var(--vscode-diffEditor-removedTextBackground, rgba(255, 0, 0, 0.3)));
+  --crit: var(--vscode-errorForeground);
+  --ctx: var(--vscode-charts-purple);
+  --accent: var(--vscode-textLink-foreground);
+  --mono: var(--vscode-editor-font-family, ui-monospace, monospace);
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: var(--vscode-font-family); font-size: 14px; line-height: 1.6; display: flex; }
+a { color: var(--accent); }
+nav { position: sticky; top: 0; height: 100vh; overflow: auto; width: 290px; flex: none; padding: 20px 14px; border-right: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+nav a { display: block; color: var(--fg); text-decoration: none; padding: 3px 6px; border-radius: 4px; }
+nav a:hover { background: var(--vscode-list-hoverBackground); }
+.navtitle { font-weight: 600; margin-bottom: 12px; font-size: 14px; }
+.navch { font-weight: 600; margin-top: 10px; }
+.navstop { padding-left: 18px !important; color: var(--muted) !important; position: relative; }
+.navstop.critical::before { content: ""; position: absolute; left: 7px; top: 11px; width: 6px; height: 6px; border-radius: 50%; background: var(--crit); }
+main { flex: 1; min-width: 0; max-width: 1500px; padding: 28px 40px 120px; }
+h1 { margin: 0 0 6px; font-size: 26px; }
+.meta { color: var(--muted); font-size: 13px; }
+.ticket { font-weight: 600; margin-right: 10px; }
+h2 { font-size: 20px; margin: 44px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+h2 .num { display: inline-block; width: 28px; height: 28px; line-height: 28px; text-align: center; border-radius: 50%; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); font-size: 14px; margin-right: 10px; }
+h3 { font-size: 16px; margin: 30px 0 6px; display: flex; align-items: center; gap: 8px; }
+.stop { border-left: 3px solid transparent; padding-left: 14px; margin-left: -17px; }
+.stop.critical { border-left-color: var(--crit); }
+.badge { font-size: 11px; font-weight: 600; text-transform: uppercase; padding: 1px 6px; border-radius: 10px; }
+.badge.critical { color: var(--crit); border: 1px solid var(--crit); }
+.badge.context { color: var(--ctx); border: 1px solid var(--ctx); }
+label.seen { margin-left: auto; font-size: 12px; font-weight: normal; color: var(--muted); display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+.commits { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+.blurb { color: var(--muted); }
+.sha { font-family: var(--mono); font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+p code, li code { font-family: var(--mono); font-size: 13px; background: var(--vscode-textCodeBlock-background, var(--panel)); border-radius: 4px; padding: 0 3px; }
+.diff { border: 1px solid var(--line); border-radius: 6px; margin: 10px 0 16px; overflow: hidden; }
+.diff.before { border-style: dashed; }
+.filehead { display: flex; gap: 10px; align-items: center; background: var(--panel); padding: 5px 10px; border-bottom: 1px solid var(--line); font-size: 12px; cursor: pointer; }
+.filehead .path { font-family: var(--mono); font-weight: 600; }
+.filehead:hover .path { color: var(--accent); }
+.note { padding: 6px 10px; font-size: 13px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.note::before { content: "↳ "; color: var(--accent); }
+table { border-collapse: collapse; width: 100%; font-family: var(--mono); font-size: var(--vscode-editor-font-size, 12.5px); line-height: 1.45; }
+td { padding: 0 8px; vertical-align: top; }
+tr[data-line], td[data-line] { cursor: pointer; }
+tr[data-line]:hover td.code, td.code[data-line]:hover { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+body.unified table.split, body:not(.unified) table.unified { display: none; }
+table.split { table-layout: fixed; }
+table.split col.nocol { width: 4.5em; }
+table.split td.add { background: var(--add); }
+table.split td.no.add { background: var(--addno); }
+table.split td.del { background: var(--del); }
+table.split td.no.del { background: var(--delno); }
+table.split td.empty { background: var(--panel); }
+table.split td.code + td.no { border-left: 1px solid var(--line); }
+.layout { float: right; display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.layout button { background: none; color: var(--muted); border: none; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.layout button.active { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+td.no { width: 1%; color: var(--vscode-editorLineNumber-foreground, var(--muted)); text-align: right; user-select: none; white-space: nowrap; }
+td.code { white-space: pre-wrap; word-break: break-word; }
+.sign { user-select: none; color: var(--muted); margin-right: 6px; }
+tr.add { background: var(--add); }
+tr.add td.no { background: var(--addno); }
+tr.del { background: var(--del); }
+tr.del td.no { background: var(--delno); }
+tr.gap td { color: var(--muted); background: var(--panel); text-align: center; }
+.more, .warn { padding: 6px 10px; font-size: 12px; color: var(--muted); }
+.warn { color: var(--crit); }
+.beforeitem { margin-bottom: 14px; }
+#checks li { margin: 6px 0; }
+summary { cursor: pointer; }
+summary h2 { display: inline; border: none; }
+#support ul { list-style: none; padding: 0; font-size: 13px; }
+#support li { margin: 3px 0; }
+#support a { font-family: var(--mono); text-decoration: none; }
+.tier { display: inline-block; width: 62px; font-size: 11px; text-transform: uppercase; color: var(--muted); }
+.tier.critical { color: var(--crit); }
+pre.mermaid { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; text-align: center; }

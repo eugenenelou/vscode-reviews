@@ -2,7 +2,7 @@
   "name": "vscode-reviews",
   "displayName": "Reviews",
   "description": "Line-anchored review comments across any editor, exported as an AI-agent prompt.",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "publisher": "eugene",
   "private": true,
   "license": "MIT",
@@ -173,6 +173,11 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "vscode-reviews.guide.openStory",
+        "title": "Reviews: Open Story",
+        "icon": "$(book)"
+      },
+      {
         "command": "vscode-reviews.guide.openFile",
         "title": "Open Diff"
       },
@@ -299,6 +304,10 @@
         {
           "command": "vscode-reviews.guide.promoteNote",
           "when": "false"
+        },
+        {
+          "command": "vscode-reviews.guide.openStory",
+          "when": "vscode-reviews.guideHasStory"
         }
       ],
       "comments/commentThread/context": [
@@ -357,6 +366,11 @@
           "command": "vscode-reviews.resyncCursor",
           "when": "view == vscode-reviews.tree",
           "group": "navigation@4"
+        },
+        {
+          "command": "vscode-reviews.guide.openStory",
+          "when": "view == vscode-reviews.guide && vscode-reviews.guideHasStory",
+          "group": "navigation@0"
         },
         {
           "command": "vscode-reviews.guide.refresh",
@@ -494,7 +508,7 @@
     ]
   },
   "scripts": {
-    "compile": "tsc -p ./",
+    "compile": "tsc -p ./ && node -e \"require('fs').mkdirSync('dist/media',{recursive:true});require('fs').copyFileSync('node_modules/mermaid/dist/mermaid.min.js','dist/media/mermaid.min.js')\"",
     "test": "vitest run",
     "package": "pnpm run compile && vsce package --no-dependencies"
   },
@@ -504,5 +518,8 @@
     "@vscode/vsce": "^3.9.2",
     "typescript": "^5.5.0",
     "vitest": "^2.0.0"
+  },
+  "dependencies": {
+    "mermaid": "^11.17.2"
   }
 }

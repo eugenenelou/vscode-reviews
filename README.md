@@ -77,10 +77,26 @@ branch commit by commit:
 - the agent's line notes appear in the diff as "Guide" comments; **Add to
   Review** turns one into a regular review comment; the eye button in the
   view title hides or shows them;
-- check files as you go (`ctrl+alt+r` toggles the file selected in the view,
-  or the one in the focused diff); checking a commit's last file offers **Mark
-  reviewed**, which moves the review cursor. Reviewed commits are dimmed, the
-  cursor commit carries a green bookmark.
+- review line by line: each file shows ○ (nothing seen), ◐ with "seen/total
+  lines", or ✓. Checking a file marks all its changed lines (`ctrl+alt+r`
+  toggles the file selected in the view, or the one in the focused diff);
+  reviewed lines get a green gutter bar in the diff. Finishing a commit's last
+  file offers **Mark reviewed**, which moves the review cursor. Reviewed
+  commits are dimmed, the cursor commit carries a green bookmark.
+
+## Story
+
+When the guide has a story, the book button in the Guide view title opens it
+as a page: why the branch exists, how the code works before it, a map, then
+the change in chapters of stops, each with the diff lines that matter. Click a
+diff line to open that commit's diff on it; tick a stop's **reviewed** box to
+mark the lines it shows — the Guide view and the diff's gutter follow, and the
+page follows them. The page ends with the questions to settle before approving
+and the files no stop shows.
+
+`validate-guide <guide.json> <repo root>` also checks the story against git and
+prints a warning for each ref that shows nothing and each critical or review
+file left out.
 
 After a rebase, commits are re-found by patch-id; a commit that changed shows
 as stale until you re-run `/prepare-review`.
@@ -104,24 +120,27 @@ extension doesn't change that behavior; if you don't want it, set
 ## Running it
 
 ```
-npm install
-npm run compile
+pnpm install
+pnpm run compile
 ```
+
+`compile` also copies Mermaid's browser build into `dist/media/` for the
+story page.
 
 Then press `F5` in VS Code to launch an Extension Development Host with the
 extension loaded.
 
 Run the unit tests (pure core logic — review lifecycle, prompt formatting,
-URI parsing) with:
+URI parsing, guide and story parsing, line marks) with:
 
 ```
-npm test
+pnpm test
 ```
 
 ## Packaging
 
 ```
-npx @vscode/vsce package
+pnpm run package
 ```
 
 Produces a `.vsix` you can install via "Extensions: Install from VSIX...".

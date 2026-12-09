@@ -22,17 +22,19 @@ import {
 import { ReviewsController, type ReviewCommentHandle } from "./reviews";
 import { ReviewsTreeProvider, type ReviewsTreeNode } from "./tree";
 import {
+  commitProgress,
   entryFiles,
-  fileKey,
   filesToRead,
   type GuideCommit,
   type Grouping,
 } from "./core/guide";
+import { fileProgress, setSeen, type FileLines } from "./core/marks";
 import {
   GuideNotes,
   GuideState,
   GuideTreeProvider,
   guideDecorations,
+  openCommitDiff,
   openGuideFile,
   openMultiDiff,
   type GuideNoteComment,
@@ -40,6 +42,8 @@ import {
   type GuideFileNode,
   type GuideTreeNode,
 } from "./guideView";
+import { SeenLineDecorations } from "./seenLines";
+import { StoryPanel } from "./storyPanel";
 
 async function updateSetting(key: string, value: unknown): Promise<void> {
   await vscode.workspace
@@ -198,9 +202,20 @@ export function activate(context: vscode.ExtensionContext) {
   const guideWatcher = vscode.workspace.createFileSystemWatcher(
     new vscode.RelativePattern(vscode.Uri.file(guide.guidesDir), "*.json"),
   );
+  const seenLines = new SeenLineDecorations(
+    guide,
+    root?.uri.fsPath ?? fileStore.root,
+    context.extensionUri,
+  );
   guide.onDidChange(() => {
     guideNotes.rerender();
+    seenLines.update();
     const snapshot = guide.snapshot;
+    void vscode.commands.executeCommand(
+      "setContext",
+      "vscode-reviews.guideHasStory",
+      snapshot?.guide.story !== undefined,
+    );
     if (!snapshot) {
       guideView.description = undefined;
       return;
@@ -230,36 +245,72 @@ export function activate(context: vscode.ExtensionContext) {
     }
   };
 
-  const setFilesChecked = async (
-    changes: { node: GuideFileNode; on: boolean }[],
+  const commitComplete = (commit: GuideCommit, marks: ReadonlySet<string>) => {
+    const { done, total } = commitProgress(commit, marks, (f) =>
+      guide.linesOf(commit, f),
+    );
+    return done === total;
+  };
+
+  /** Applies line marks, then offers Mark reviewed for each unreviewed commit they complete. */
+  const changeMarks = async (
+    changes: { file: FileLines; keys?: string[]; on: boolean }[],
   ) => {
-    await guide.setChecked(
+    const before = guide.marks();
+    const after = changes.reduce(
+      (marks, { file, keys, on }) => setSeen(marks, file, on, keys),
+      before,
+    );
+    await guide.setMarks(after);
+    const snapshot = guide.snapshot;
+    for (const commit of snapshot?.guide.commits ?? []) {
+      const sha = snapshot?.current.get(commit);
+      if (
+        sha &&
+        guide.reviewState(sha) === "unreviewed" &&
+        !commitComplete(commit, before) &&
+        commitComplete(commit, after)
+      ) {
+        await offerMarkReviewed(commit, sha);
+      }
+    }
+  };
+
+  const setFilesChecked = (changes: { node: GuideFileNode; on: boolean }[]) =>
+    changeMarks(
       changes.map(({ node, on }) => ({
-        key: fileKey(node.commit, node.file),
+        file: guide.linesOf(node.commit, node.file),
         on,
       })),
     );
-    const checked = guide.checked();
-    const completed = new Map(
-      changes
-        .filter(
-          ({ node, on }) =>
-            on &&
-            node.commit.files.every((f) =>
-              checked.has(fileKey(node.commit, f)),
-            ),
-        )
-        .map(({ node }) => [node.commit, node.sha]),
-    );
-    for (const [commit, sha] of completed) {
-      await offerMarkReviewed(commit, sha);
-    }
-  };
 
   context.subscriptions.push(
     reviews,
     treeView,
     guideNotes,
+    seenLines,
+    guide.onDidChangeMarks(() => seenLines.update()),
+    vscode.commands.registerCommand("vscode-reviews.guide.openStory", () => {
+      if (!root) {
+        return;
+      }
+      StoryPanel.show(guide, fileStore.root, context.extensionUri, {
+        mark: changeMarks,
+        open: async (sha, path, line) => {
+          const commit = guide.snapshot?.guide.commits.find(
+            (c) => c.sha === sha,
+          );
+          const current = commit && guide.snapshot?.current.get(commit);
+          await openCommitDiff(root, current ?? sha, path, line);
+        },
+        openBase: async (path, line) => {
+          const base = guide.snapshot?.guide.base;
+          if (base) {
+            await openAndReveal(revisionUri(root, path, base), line - 1);
+          }
+        },
+      });
+    }),
     guideView,
     guideWatcher,
     guideWatcher.onDidCreate(() => guide.reload()),
@@ -316,7 +367,9 @@ export function activate(context: vscode.ExtensionContext) {
           );
           return;
         }
-        const on = !guide.checked().has(fileKey(node.commit, node.file));
+        const on =
+          fileProgress(guide.marks(), guide.linesOf(node.commit, node.file))
+            .state !== "full";
         await setFilesChecked([{ node, on }]);
       },
     ),
@@ -415,7 +468,9 @@ export function activate(context: vscode.ExtensionContext) {
         reviews.renderDocument(editor.document);
         guideNotes.renderDocument(editor.document);
       }
+      seenLines.update();
     }),
+    vscode.window.tabGroups.onDidChangeTabs(() => seenLines.update()),
     vscode.commands.registerCommand(
       "vscode-reviews.createComment",
       (reply: vscode.CommentReply) => reviews.createComment(reply),

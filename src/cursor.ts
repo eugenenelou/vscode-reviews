@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { commitShowArgs, parseCommitShow, type CommitDiff } from "./core/patch";
 import {
   findRebasedSha,
   parsePatchIds,
@@ -114,4 +115,21 @@ export function branchHistory(cwd: string, base: string): PatchIdEntry[] {
       git(cwd, ["log", "-p", "--no-merges", "--reverse", ...range]),
     ),
   );
+}
+
+export function commitDiff(cwd: string, sha: string): CommitDiff {
+  return parseCommitShow(git(cwd, commitShowArgs(sha)));
+}
+
+/** A file's text at a revision; undefined when it isn't there. */
+export function fileAtRevision(
+  cwd: string,
+  ref: string,
+  path: string,
+): string | undefined {
+  try {
+    return git(cwd, ["show", `${ref}:${path}`]);
+  } catch {
+    return undefined;
+  }
 }

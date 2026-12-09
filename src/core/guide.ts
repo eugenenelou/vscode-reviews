@@ -1,4 +1,7 @@
 import type { PatchIdEntry } from "./cursor";
+import { fileProgress, type FileLines } from "./marks";
+import { arr, fail, line, obj, str } from "./parse";
+import { parseStory, type Story } from "./story";
 
 export const TIERS = ["critical", "review", "skim", "skip"] as const;
 export type Tier = (typeof TIERS)[number];
@@ -39,6 +42,7 @@ export interface Guide {
   base: string;
   createdAt: number;
   commits: GuideCommit[];
+  story?: Story;
 }
 
 export type CommitReviewState = "reviewed" | "cursor" | "unreviewed";
@@ -59,38 +63,6 @@ export type GuideEntry =
       children: GuideEntry[];
     }
   | { kind: "file"; file: GuideFile };
-
-function fail(where: string, message: string): never {
-  throw new Error(`${where}: ${message}`);
-}
-
-function str(value: unknown, where: string): string {
-  if (typeof value !== "string") {
-    fail(where, "expected a string");
-  }
-  return value;
-}
-
-function line(value: unknown, where: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    fail(where, "expected a positive integer line");
-  }
-  return value;
-}
-
-function arr(value: unknown, where: string): unknown[] {
-  if (!Array.isArray(value)) {
-    fail(where, "expected an array");
-  }
-  return value;
-}
-
-function obj(value: unknown, where: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    fail(where, "expected an object");
-  }
-  return value as Record<string, unknown>;
-}
 
 function descriptions(
   value: unknown,
@@ -163,14 +135,24 @@ export function parseGuide(id: string, json: unknown): Guide {
   if (typeof guide.createdAt !== "number") {
     fail("guide.createdAt", "expected a timestamp in ms");
   }
+  const commits = arr(guide.commits, "guide.commits").map((c, i) =>
+    parseCommit(c, `guide.commits[${i}]`),
+  );
   return {
     id,
     branch: str(guide.branch, "guide.branch"),
     base: str(guide.base, "guide.base"),
     createdAt: guide.createdAt,
-    commits: arr(guide.commits, "guide.commits").map((c, i) =>
-      parseCommit(c, `guide.commits[${i}]`),
-    ),
+    commits,
+    ...(guide.story === undefined
+      ? {}
+      : {
+          story: parseStory(
+            guide.story,
+            "guide.story",
+            commits.map((c) => c.sha),
+          ),
+        }),
   };
 }
 
@@ -298,8 +280,11 @@ export function commitReviewState(
   return index === cursorIndex ? "cursor" : "reviewed";
 }
 
-/** Checked-file key, by patch-id so checks survive a rebase. */
-export function fileKey(commit: GuideCommit, file: GuideFile): string {
+/** A file's mark key, by patch-id so marks survive a rebase; stored alone, it means every changed line is seen. */
+export function fileKey(
+  commit: GuideCommit,
+  file: Pick<GuideFile, "path">,
+): string {
   return `${commit.patchId}:${file.path}`;
 }
 
@@ -311,12 +296,16 @@ export function noteKey(
   return `${fileKey(commit, file)}:${note.startLine}-${note.endLine}`;
 }
 
+/** Files of the commit whose changed lines are all seen. */
 export function commitProgress(
   commit: GuideCommit,
-  checked: ReadonlySet<string>,
+  marks: ReadonlySet<string>,
+  linesOf: (file: GuideFile) => FileLines,
 ): { done: number; total: number } {
   return {
-    done: commit.files.filter((f) => checked.has(fileKey(commit, f))).length,
+    done: commit.files.filter(
+      (f) => fileProgress(marks, linesOf(f)).state === "full",
+    ).length,
     total: commit.files.length,
   };
 }
