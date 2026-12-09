@@ -44,6 +44,7 @@ type GuideLoad =
 /** Loads the current branch's newest guide and owns the per-workspace checked/promoted sets. */
 export class GuideState {
   private load: GuideLoad = { kind: "message", text: "Loading…" };
+  private loadSignature = "";
   private readonly emitter = new vscode.EventEmitter<void>();
   readonly onDidChange = this.emitter.event;
 
@@ -63,8 +64,29 @@ export class GuideState {
     return this.load.kind === "ok" ? this.load.snapshot : undefined;
   }
 
+  /**
+   * Re-reads the guide, notifying only when it changed: activation and the view
+   * becoming visible both reload at startup, and a redundant tree refresh landing
+   * while VS Code fetches the expanded commit's groups leaves them stale.
+   */
   reload(): void {
-    this.load = this.compute();
+    const load = this.compute();
+    const signature = JSON.stringify(
+      load.kind === "ok"
+        ? {
+            ...load,
+            snapshot: {
+              ...load.snapshot,
+              current: [...load.snapshot.current.values()],
+            },
+          }
+        : load,
+    );
+    if (signature === this.loadSignature) {
+      return;
+    }
+    this.load = load;
+    this.loadSignature = signature;
     this.emitter.fire();
   }
 
