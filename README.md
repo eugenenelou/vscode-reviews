@@ -95,8 +95,8 @@ page follows them. The page ends with the questions to settle before approving
 and the files no stop shows.
 
 `validate-guide <guide.json> <repo root>` also checks the story against git and
-prints a warning for each ref that shows nothing and each critical or review
-file left out.
+prints a warning for each ref that shows nothing and each file left out whose
+tier is in `vscode-reviews.storyRequiredTiers`.
 
 After a rebase, commits are re-found by patch-id; a commit that changed shows
 as stale until you re-run `/prepare-review`.
@@ -109,6 +109,9 @@ as stale until you re-run `/prepare-review`.
   notes as comment threads in diffs.
 - `vscode-reviews.guideFileReason` (default `secondLine`) — show each file's
   reason on a row under it, or `inline` after its path.
+- `vscode-reviews.storyRequiredTiers` (default `["critical"]`) — the tiers
+  whose files a story must show in a stop; `validate-guide` warns about each
+  such file no stop shows. An empty list turns the check off.
 - `vscode-reviews.idleTimeoutMinutes` (default `60`) — minutes of inactivity
   before a new comment triggers the continue/new-review prompt.
 

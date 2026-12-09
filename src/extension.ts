@@ -407,6 +407,9 @@ export function activate(context: vscode.ExtensionContext) {
       if (event.affectsConfiguration("vscode-reviews.guideNotesInline")) {
         guideNotes.rerender();
       }
+      if (event.affectsConfiguration("vscode-reviews.storyRequiredTiers")) {
+        installGuideValidator(context.extensionPath);
+      }
     }),
     vscode.commands.registerCommand(
       "vscode-reviews.guide.openFile",

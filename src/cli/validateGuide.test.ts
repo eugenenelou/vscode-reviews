@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guideError } from "./validateGuide";
+import { guideError, parseArgs } from "./validateGuide";
 
 const valid = {
   branch: "eugene/foo",
@@ -41,5 +41,28 @@ describe("guideError", () => {
 
   it("reports malformed JSON", () => {
     expect(guideError("{")).toMatch(/^invalid JSON: /);
+  });
+});
+
+describe("parseArgs", () => {
+  it("reads --story-tiers anywhere, critical only by default", () => {
+    expect(parseArgs(["g.json", "/repo"])).toEqual({
+      positional: ["g.json", "/repo"],
+      tiers: ["critical"],
+    });
+    expect(parseArgs(["--story-tiers=critical,review", "g.json"])).toEqual({
+      positional: ["g.json"],
+      tiers: ["critical", "review"],
+    });
+    expect(parseArgs(["--story-tiers=critical", "g.json", "--story-tiers="])).toEqual({
+      positional: ["g.json"],
+      tiers: [],
+    });
+  });
+
+  it("rejects an unknown tier, naming it", () => {
+    expect(parseArgs(["g.json", "--story-tiers=critical,major"])).toEqual({
+      error: "unknown tier in --story-tiers: major (expected critical, review, skim, skip)",
+    });
   });
 });

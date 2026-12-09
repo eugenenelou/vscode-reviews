@@ -83,6 +83,24 @@
           "default": 50,
           "minimum": 0,
           "description": "Wrap a file's reason shown on its own rows at this many characters, since tree rows can't wrap to the view's width. 0 keeps it on one row."
+        },
+        "vscode-reviews.storyRequiredTiers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "review",
+              "skim",
+              "skip"
+            ]
+          },
+          "uniqueItems": true,
+          "default": [
+            "critical"
+          ],
+          "scope": "application",
+          "description": "The tiers whose files a story must show in a stop. validate-guide warns about each such file no stop shows; an empty list turns the check off."
         }
       }
     },

@@ -209,8 +209,11 @@ the tree update each other live.
 
 **validate-guide.** `validate-guide <guide.json> [repo root]` checks the shape,
 story included. With a repo root it also warns about a ref whose file isn't in
-its commit's diff, a range with no changed line, and a `critical` or
-`review` file no stop shows, exiting non-zero on any.
+its commit's diff, a range with no changed line, and a file no stop shows
+whose tier is in `--story-tiers=<comma list>` (default `critical`; empty
+turns the check off), exiting non-zero on any. The installed wrapper passes
+`vscode-reviews.storyRequiredTiers` as that flag and is rewritten when the
+setting changes; a flag given on the command line wins.
 
 ### Prompt format
 

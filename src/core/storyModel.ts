@@ -1,4 +1,11 @@
-import { fileKey, type Guide, type GuideCommit, type GuideFile } from "./guide";
+import {
+  fileKey,
+  TIERS,
+  type Guide,
+  type GuideCommit,
+  type GuideFile,
+  type Tier,
+} from "./guide";
 import {
   fileLines,
   seenKeys,
@@ -127,12 +134,30 @@ export function stopViews(guide: Guide, diffOf: DiffOf): StopView[] {
   );
 }
 
+/** The tiers whose files a story must show when no other list is given. */
+export const DEFAULT_REQUIRED_TIERS: readonly Tier[] = ["critical"];
+
+/**
+ * The known tiers a settings value lists, in `TIERS` order; a non-array value
+ * gives the default, an empty array none.
+ */
+export function requiredTiers(value: unknown): readonly Tier[] {
+  if (!Array.isArray(value)) {
+    return DEFAULT_REQUIRED_TIERS;
+  }
+  return TIERS.filter((tier) => value.includes(tier));
+}
+
 /**
  * What the story gets wrong against git: a ref whose file isn't in its
- * commit's diff, a range with no changed line, a critical or review file no
+ * commit's diff, a range with no changed line, a file of a required tier no
  * stop shows.
  */
-export function storyWarnings(guide: Guide, diffOf: DiffOf): string[] {
+export function storyWarnings(
+  guide: Guide,
+  diffOf: DiffOf,
+  requiredTiers: readonly Tier[],
+): string[] {
   const warnings: string[] = [];
   const views = stopViews(guide, diffOf);
   for (const { stop, refs } of views) {
@@ -159,7 +184,7 @@ export function storyWarnings(guide: Guide, diffOf: DiffOf): string[] {
     views.flatMap((v) => v.refs),
   )) {
     for (const f of files) {
-      if (f.tier === "critical" || f.tier === "review") {
+      if (requiredTiers.includes(f.tier)) {
         warnings.push(
           `${f.tier} file not in any stop: ${f.path} (${commit.sha.slice(0, 7)})`,
         );

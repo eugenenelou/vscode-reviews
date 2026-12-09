@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseGuide, type Guide } from "./guide";
 import { parseCommitShow } from "./patch";
 import {
+  requiredTiers,
   stopLines,
   stopState,
   stopViews,
@@ -88,7 +89,7 @@ describe("stopLines", () => {
 });
 
 describe("storyWarnings", () => {
-  it("names refs outside the diff, ranges without a changed line and unshown critical or review files", () => {
+  it("names refs outside the diff, ranges without a changed line and unshown files of the required tiers", () => {
     const g = guide(
       [
         {
@@ -101,14 +102,35 @@ describe("storyWarnings", () => {
       ],
       FILES,
     );
-    expect(storyWarnings(g, diffOf)).toEqual([
+    expect(storyWarnings(g, diffOf, ["critical", "review"])).toEqual([
       'stop "s": no changed line of src/a.ts in aaaaaaa near lines 20-22',
       'stop "s": nope.ts is not in the diff of aaaaaaa',
       "review file not in any stop: new.ts (aaaaaaa)",
     ]);
-    expect(storyWarnings(g, () => undefined)[0]).toBe(
+    expect(storyWarnings(g, () => undefined, [])[0]).toBe(
       'stop "s": could not read the diff of aaaaaaa',
     );
+  });
+
+  it("names only unshown files of the required tiers", () => {
+    const g = guide([{ title: "s", code: [{ sha: SHA, path: "new.ts" }] }], FILES);
+    expect(storyWarnings(g, diffOf, ["critical"])).toEqual([
+      "critical file not in any stop: src/a.ts (aaaaaaa)",
+    ]);
+    const shownCritical = guide([{ title: "s", code: [{ sha: SHA, path: "src/a.ts" }] }], FILES);
+    expect(storyWarnings(shownCritical, diffOf, ["critical"])).toEqual([]);
+    expect(storyWarnings(g, diffOf, [])).toEqual([]);
+  });
+});
+
+describe("requiredTiers", () => {
+  it("keeps the known tiers of an array, defaulting a non-array", () => {
+    expect(requiredTiers("critical")).toEqual(["critical"]);
+    expect(requiredTiers(["review", "major", "critical", "review"])).toEqual([
+      "critical",
+      "review",
+    ]);
+    expect(requiredTiers([])).toEqual([]);
   });
 });
 

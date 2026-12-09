@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import * as vscode from "vscode";
 import type { StoreChange, ReviewStorePersistedState } from "./core/store";
+import { requiredTiers } from "./core/storyModel";
 import type { Review, ReviewComment } from "./core/types";
 
 export interface FileStore {
@@ -166,16 +167,22 @@ export function getIdleTimeoutMs(): number {
 /**
  * Writes `bin/validate-guide` under the store base, a version-independent
  * entry point for the guide-writing skill. Runs through VS Code's own runtime
- * so it doesn't need Node on PATH.
+ * so it doesn't need Node on PATH. The CLI can't read settings, so the script
+ * passes `storyRequiredTiers` as a flag: rewrite it when that setting changes.
  */
 export function installGuideValidator(extensionPath: string): void {
   const bin = join(STORE_BASE, "bin");
   mkdirSync(bin, { recursive: true });
   const script = join(bin, "validate-guide");
   const entry = join(extensionPath, "dist", "cli", "validateGuide.js");
+  const tiers = requiredTiers(
+    vscode.workspace
+      .getConfiguration("vscode-reviews")
+      .get<unknown>("storyRequiredTiers"),
+  );
   writeFileSync(
     script,
-    `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec "${process.execPath}" "${entry}" "$@"\n`,
+    `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec "${process.execPath}" "${entry}" "--story-tiers=${tiers.join(",")}" "$@"\n`,
   );
   chmodSync(script, 0o755);
 }
