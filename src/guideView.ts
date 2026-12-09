@@ -19,6 +19,7 @@ import {
   type GuideNote,
   type Tier,
 } from "./core/guide";
+import { wrapText } from "./core/format";
 import { parseLocation } from "./core/location";
 import type { NewCommentInput } from "./core/store";
 import { branchHistory, currentBranch, cursorSha } from "./cursor";
@@ -210,7 +211,12 @@ export function guideFileAt(
   return undefined;
 }
 
-export type GuideFileNode = Extract<GuideTreeNode, { kind: "file" }>;
+export interface GuideFileNode {
+  kind: "file";
+  commit: GuideCommit;
+  sha: string;
+  file: GuideFile;
+}
 
 export type GuideTreeNode =
   | { kind: "message"; text: string; detail?: string }
@@ -221,8 +227,9 @@ export type GuideTreeNode =
       sha: string;
       group: Extract<GuideEntry, { kind: "group" }>;
     }
-  | { kind: "file"; commit: GuideCommit; sha: string; file: GuideFile }
-  | { kind: "reason"; text: string };
+  | GuideFileNode
+  /** One wrapped line of a file's reason, shown as a sibling row under it so it can't be collapsed. */
+  | { kind: "reason"; text: string; of: GuideFileNode };
 
 const TIER_STYLE: Record<Tier, { label: string; icon: string; color: string }> =
   {
@@ -244,7 +251,7 @@ export function guideNotesInline(): boolean {
     .get<boolean>("guideNotesInline", true);
 }
 
-/** Whether the file's reason shows as a row under it rather than after its path. */
+/** Whether the file's reason shows as rows under it rather than after its path. */
 function reasonOnSecondLine(file: GuideFile): boolean {
   return (
     file.reason !== "" &&
@@ -252,6 +259,12 @@ function reasonOnSecondLine(file: GuideFile): boolean {
       .getConfiguration("vscode-reviews")
       .get<string>("guideFileReason", "secondLine") === "secondLine"
   );
+}
+
+function reasonWrapWidth(): number {
+  return vscode.workspace
+    .getConfiguration("vscode-reviews")
+    .get<number>("guideFileReasonWrap", 50);
 }
 
 function groupItem(
@@ -340,11 +353,27 @@ export class GuideTreeProvider implements vscode.TreeDataProvider<GuideTreeNode>
     sha: string,
     entries: GuideEntry[],
   ): GuideTreeNode[] {
-    return entries.map((entry) =>
-      entry.kind === "group"
-        ? { kind: "group", commit, sha, group: entry }
-        : { kind: "file", commit, sha, file: entry.file },
-    );
+    const width = reasonWrapWidth();
+    return entries.flatMap((entry): GuideTreeNode[] => {
+      if (entry.kind === "group") {
+        return [{ kind: "group", commit, sha, group: entry }];
+      }
+      const node: GuideFileNode = {
+        kind: "file",
+        commit,
+        sha,
+        file: entry.file,
+      };
+      if (!reasonOnSecondLine(entry.file)) {
+        return [node];
+      }
+      return [
+        node,
+        ...wrapText(entry.file.reason, width).map(
+          (text): GuideTreeNode => ({ kind: "reason", text, of: node }),
+        ),
+      ];
+    });
   }
 
   getChildren(element?: GuideTreeNode): GuideTreeNode[] {
@@ -387,9 +416,6 @@ export class GuideTreeProvider implements vscode.TreeDataProvider<GuideTreeNode>
         element.group.children,
       );
     }
-    if (element.kind === "file" && reasonOnSecondLine(element.file)) {
-      return [{ kind: "reason", text: element.file.reason }];
-    }
     return [];
   }
 
@@ -419,7 +445,9 @@ export class GuideTreeProvider implements vscode.TreeDataProvider<GuideTreeNode>
       case "reason": {
         const item = new vscode.TreeItem("");
         item.description = element.text;
-        item.tooltip = element.text;
+        item.iconPath = new vscode.ThemeIcon("blank");
+        item.tooltip = element.of.file.reason;
+        item.command = openFileCommand(element.of);
         return item;
       }
     }
@@ -494,9 +522,6 @@ export class GuideTreeProvider implements vscode.TreeDataProvider<GuideTreeNode>
     ]
       .filter(Boolean)
       .join(" · ");
-    if (secondLine) {
-      item.collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
-    }
     item.tooltip = file.reason;
     item.contextValue = "guideFile";
     if (this.state.reviewState(sha) === "unreviewed") {
@@ -504,13 +529,17 @@ export class GuideTreeProvider implements vscode.TreeDataProvider<GuideTreeNode>
         ? vscode.TreeItemCheckboxState.Checked
         : vscode.TreeItemCheckboxState.Unchecked;
     }
-    item.command = {
-      command: "vscode-reviews.guide.openFile",
-      title: "Open diff",
-      arguments: [{ kind: "file", commit, sha, file } satisfies GuideTreeNode],
-    };
+    item.command = openFileCommand({ kind: "file", commit, sha, file });
     return item;
   }
+}
+
+function openFileCommand(node: GuideFileNode): vscode.Command {
+  return {
+    command: "vscode-reviews.guide.openFile",
+    title: "Open diff",
+    arguments: [node],
+  };
 }
 
 /** Opens one file's diff in the commit, on its first note's line. */

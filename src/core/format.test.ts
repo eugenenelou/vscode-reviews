@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { excerptComment, formatPrompt } from "./format";
+import { excerptComment, formatPrompt, wrapText } from "./format";
 import type { Review } from "./types";
 
 function review(comments: Review["comments"]): Review {
@@ -100,5 +100,27 @@ describe("excerptComment", () => {
 
   it("only considers the first line of multi-line text", () => {
     expect(excerptComment("first line\nsecond line")).toBe("first line");
+  });
+});
+
+describe("wrapText", () => {
+  it("breaks at spaces before the width", () => {
+    expect(wrapText("the quick brown fox jumps", 10)).toEqual([
+      "the quick",
+      "brown fox",
+      "jumps",
+    ]);
+  });
+
+  it("gives a word longer than the width its own line", () => {
+    expect(wrapText("a extraordinarily b", 5)).toEqual([
+      "a",
+      "extraordinarily",
+      "b",
+    ]);
+  });
+
+  it("keeps one line when the width is 0", () => {
+    expect(wrapText("a  b\nc", 0)).toEqual(["a b c"]);
   });
 });

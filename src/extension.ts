@@ -294,7 +294,9 @@ export function activate(context: vscode.ExtensionContext) {
           args?.source === "view"
             ? selected?.kind === "file"
               ? selected
-              : undefined
+              : selected?.kind === "reason"
+                ? selected.of
+                : undefined
             : snapshot && editorUri
               ? guideFileAt(
                   snapshot,
@@ -344,7 +346,8 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (
         event.affectsConfiguration("vscode-reviews.guideGrouping") ||
-        event.affectsConfiguration("vscode-reviews.guideFileReason")
+        event.affectsConfiguration("vscode-reviews.guideFileReason") ||
+        event.affectsConfiguration("vscode-reviews.guideFileReasonWrap")
       ) {
         guideTree.refresh();
       }

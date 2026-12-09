@@ -23,3 +23,22 @@ export function excerptComment(text: string, maxLength = 40): string {
   }
   return `${firstLine.slice(0, maxLength).trimEnd()}…`;
 }
+
+/** Splits text into lines of at most `width` characters at spaces; a longer word gets a line of its own. 0 keeps one line. */
+export function wrapText(text: string, width: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (width <= 0) {
+    return [words.join(" ")];
+  }
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    if (line && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line ? `${line} ${word}` : word;
+    }
+  }
+  return line ? [...lines, line] : lines;
+}
