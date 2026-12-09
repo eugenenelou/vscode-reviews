@@ -403,17 +403,17 @@
         {
           "command": "vscode-reviews.guide.openStory",
           "when": "view == vscode-reviews.guide && vscode-reviews.guideHasStory",
-          "group": "navigation@0"
+          "group": "navigation@3"
         },
         {
           "command": "vscode-reviews.guide.refresh",
           "when": "view == vscode-reviews.guide",
-          "group": "navigation@1"
+          "group": "navigation@5"
         },
         {
           "command": "vscode-reviews.resyncCursor",
           "when": "view == vscode-reviews.guide",
-          "group": "navigation@2"
+          "group": "navigation@6"
         },
         {
           "command": "vscode-reviews.guide.groupByTopic",
@@ -428,32 +428,32 @@
         {
           "command": "vscode-reviews.guide.hideNotes",
           "when": "view == vscode-reviews.guide && config.vscode-reviews.guideNotesInline",
-          "group": "navigation@0"
+          "group": "navigation@1"
         },
         {
           "command": "vscode-reviews.guide.showNotes",
           "when": "view == vscode-reviews.guide && !config.vscode-reviews.guideNotesInline",
-          "group": "navigation@0"
+          "group": "navigation@1"
         },
         {
           "command": "vscode-reviews.guide.hideReviewedFiles",
           "when": "view == vscode-reviews.guide && !config.vscode-reviews.guideHideReviewedFiles",
-          "group": "navigation@0"
+          "group": "navigation@2"
         },
         {
           "command": "vscode-reviews.guide.showReviewedFiles",
           "when": "view == vscode-reviews.guide && config.vscode-reviews.guideHideReviewedFiles",
-          "group": "navigation@0"
+          "group": "navigation@2"
         },
         {
           "command": "vscode-reviews.guide.reasonInline",
           "when": "view == vscode-reviews.guide && config.vscode-reviews.guideFileReason != inline",
-          "group": "navigation@0"
+          "group": "navigation@4"
         },
         {
           "command": "vscode-reviews.guide.reasonSecondLine",
           "when": "view == vscode-reviews.guide && config.vscode-reviews.guideFileReason == inline",
-          "group": "navigation@0"
+          "group": "navigation@4"
         }
       ],
       "view/item/context": [
