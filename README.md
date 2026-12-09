@@ -90,7 +90,7 @@ When the guide has a story, the book button in the Guide view title opens it
 as a page: why the branch exists, how the code works before it, a map, then
 the change in chapters of stops, each with the diff lines that matter. Click a
 diff line to open that commit's diff on it, or the **+** beside a line to comment on it
-(shift-click another line's **+** for a range); tick a stop's **reviewed** box to
+(drag from the **+**, or select lines first, for a range); tick a stop's **reviewed** box to
 mark the lines it shows — the Guide view and the diff's gutter follow, and the
 page follows them. The page ends with the questions to settle before approving
 and the files no stop shows.

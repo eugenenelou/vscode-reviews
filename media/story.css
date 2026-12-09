@@ -32,6 +32,8 @@ h2 { font-size: 20px; margin: 44px 0 10px; padding-bottom: 6px; border-bottom: 1
 h2 .num { display: inline-block; width: 28px; height: 28px; line-height: 28px; text-align: center; border-radius: 50%; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); font-size: 14px; margin-right: 10px; }
 h3 { font-size: 16px; margin: 30px 0 6px; display: flex; align-items: center; gap: 8px; }
 .stop { border-left: 3px solid transparent; padding-left: 14px; margin-left: -17px; }
+/* A stop's title, and its reviewed box, stay in view while its diffs scroll by. */
+.stop > h3 { position: sticky; top: 0; z-index: 2; background: var(--bg); margin: 24px 0 6px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .stop.critical { border-left-color: var(--crit); }
 .badge { font-size: 11px; font-weight: 600; text-transform: uppercase; padding: 1px 6px; border-radius: 10px; }
 .badge.critical { color: var(--crit); border: 1px solid var(--crit); }
@@ -92,6 +94,7 @@ pre.mermaid { background: var(--panel); border: 1px solid var(--line); border-ra
 tr.picked td.code, td.code.picked { background-image: linear-gradient(var(--sel), var(--sel)); box-shadow: inset 3px 0 0 var(--vscode-focusBorder); }
 tr.cform > td, tr.ccomment > td { padding: 8px 10px; background: var(--panel); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-family: var(--vscode-font-family); font-size: 13px; line-height: 1.5; white-space: normal; }
 tr.ccomment { cursor: pointer; }
+tr.cform > td.cpad, tr.ccomment > td.cpad { background: var(--bg); border-right: 1px solid var(--line); }
 .crange, .chead { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .cbox textarea { display: block; width: 100%; min-height: 72px; resize: vertical; padding: 6px 8px; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--line)); border-radius: 4px; }
 .cbox textarea:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }

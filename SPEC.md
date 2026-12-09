@@ -206,21 +206,26 @@ or in the active theme's `[Theme Name]` block; textMateRules aren't read). Each 
 multi-line strings and comments color right. The code column takes the page's
 full width; prose stays at a readable measure.
 
-**Commenting on the page.** Hovering a snippet or Before line shows a **+** in
-its number gutter; it opens a comment box under the line, and shift-clicking
-another line's **+** in the same table extends the box over the range. The
-comment joins the active review like one typed in an editor, anchored to the
-new-side line numbers (a deleted line counts as the new-side line it sits
-before) at the commit's current sha, or at `base` for a Before excerpt. The
-active review's comments on a block's file and revision show under their last
-visible line; clicking one opens the diff, where it can be edited or deleted.
+**Commenting on the page.** The page is a webview, where VS Code's comment
+widget can't run, so it draws its own. Like the diff editor, it comments on
+new-side lines only: the right half of a split snippet, the added and context
+rows of a unified one, and Before lines. Hovering such a line shows a **+** in
+its number gutter. Pressing it and dragging over lines picks a range; pressing
+it inside a text selection that spans several lines takes those lines;
+shift-pressing another line's **+** extends the open box. A comment box opens
+under the range's last line, in the right half of a split snippet. The
+comment joins the active review like one typed in an editor, at the commit's
+current sha, or at `base` for a Before excerpt. The active review's comments
+on a block's file and revision show under their last visible line, the same
+way; clicking one opens the diff, where it can be edited or deleted.
 
 Clicking a snippet line or its file header opens that commit's parent..commit
 diff of the file, cursor on the line (a deleted line goes to the new-side line
 it sits before); a Before line opens the file at `base`. Each stop has a
 **reviewed** checkbox marking the changed lines its snippets show, and only
-those; it is checked when they are all seen, mixed when some are. The page and
-the tree update each other live.
+those; it is checked when they are all seen, mixed when some are. The stop's
+title bar, box included, sticks to the top of the page while its diffs scroll
+by. The page and the tree update each other live.
 
 **validate-guide.** `validate-guide <guide.json> [repo root]` checks the shape,
 story included. With a repo root it also warns about a ref whose file isn't in

@@ -170,20 +170,61 @@
     });
   }
 
-  // ---- Line comments -------------------------------------------------------
+  // ---- Line comments ------------------------------------------------------
+  // Comments anchor to new-side lines, as in VS Code's diff editor: the right
+  // half of a split table, the added and context rows of a unified one.
 
-  const LINE = "tr[data-line]:not(.ccomment), td[data-line]";
+  /** @param {Element} table */
+  const isSplit = (table) => table.classList.contains("split");
+
+  /** @param {HTMLTableRowElement} tr */
+  const isCodeRow = (tr) => !tr.matches(".ccomment, .cform, .gap");
+
+  /** The elements carrying a commentable line, in order. @param {Element} table */
+  function commentEls(table) {
+    const rows = Array.from(/** @type {HTMLTableElement} */ (table).rows).filter(isCodeRow);
+    const els = isSplit(table)
+      ? rows.map((tr) => tr.cells[3])
+      : rows.filter((tr) => !tr.classList.contains("del"));
+    return /** @type {HTMLElement[]} */ (els.filter((el) => el && el.matches("[data-line]")));
+  }
 
   /** @param {Element} table @param {number} start @param {number} end */
   function lineEls(table, start, end) {
-    return /** @type {HTMLElement[]} */ (Array.from(table.querySelectorAll(LINE))).filter((el) => {
+    return commentEls(table).filter((el) => {
       const n = Number(el.dataset.line);
       return n >= start && n <= end;
     });
   }
 
-  /** @param {Element} table */
-  const columns = (table) => (table.classList.contains("split") ? 4 : 3);
+  /** The commentable line element under the pointer. @param {HTMLElement} target */
+  function commentTarget(target) {
+    const td = /** @type {HTMLTableCellElement | null} */ (target.closest("td"));
+    const tr = /** @type {HTMLTableRowElement | null} */ (td?.parentElement ?? null);
+    const table = td?.closest("table");
+    if (!td || !tr || !table || !table.closest(".diff") || !isCodeRow(tr)) return null;
+    if (isSplit(table)) {
+      const right = td.cellIndex >= 2 ? tr.cells[3] : undefined;
+      return right && right.matches("[data-line]") ? right : null;
+    }
+    return tr.matches("[data-line]:not(.del)") ? tr : null;
+  }
+
+  /** A row under a line: in a split table it spans the right half only. @param {Element} table @param {string} className */
+  function sideRow(table, className) {
+    const tr = document.createElement("tr");
+    tr.className = className;
+    if (isSplit(table)) {
+      const pad = document.createElement("td");
+      pad.colSpan = 2;
+      pad.className = "cpad";
+      tr.appendChild(pad);
+    }
+    const cell = document.createElement("td");
+    cell.colSpan = isSplit(table) ? 2 : 3;
+    tr.appendChild(cell);
+    return { tr, cell };
+  }
 
   /** @param {number} start @param {number} end */
   const rangeLabel = (start, end) => (start === end ? "Line " + start : "Lines " + start + "–" + end);
@@ -192,57 +233,67 @@
   plus.type = "button";
   plus.className = "addcomment";
   plus.textContent = "+";
-  plus.title = "Comment on this line — shift-click to extend the open comment to here";
+  plus.title = "Comment on this line — drag over lines, or select them first, for a range";
   /** @type {HTMLElement | null} */
   let hovered = null;
+  /** @type {{ table: Element, anchor: number, line: number } | null} */
+  let drag = null;
+
+  function clearPicked() {
+    document.querySelectorAll(".picked").forEach((el) => el.classList.remove("picked"));
+  }
+
+  /** @param {Element} table @param {number} start @param {number} end */
+  function pick(table, start, end) {
+    clearPicked();
+    const els = lineEls(table, start, end);
+    els.forEach((el) => el.classList.add("picked"));
+    return els;
+  }
 
   document.addEventListener("mouseover", (event) => {
-    const target = /** @type {HTMLElement} */ (event.target);
-    let lineEl = /** @type {HTMLElement | null} */ (target.closest(LINE));
-    if (!lineEl) {
-      const next = target.closest("td.no")?.nextElementSibling;
-      if (next && next.matches("td[data-line]")) lineEl = /** @type {HTMLElement} */ (next);
+    const lineEl = commentTarget(/** @type {HTMLElement} */ (event.target));
+    if (!lineEl) return;
+    const table = /** @type {Element} */ (lineEl.closest("table"));
+    if (drag) {
+      if (table !== drag.table) return;
+      drag.line = Number(lineEl.dataset.line);
+      pick(table, Math.min(drag.anchor, drag.line), Math.max(drag.anchor, drag.line));
     }
-    if (!lineEl || !lineEl.closest(".diff")) return;
     const cell = lineEl.tagName === "TR" ? lineEl.querySelector("td.no") : lineEl.previousElementSibling;
     if (!cell) return;
     hovered = lineEl;
     if (plus.parentElement !== cell) cell.appendChild(plus);
   });
 
-  const formRow = document.createElement("tr");
-  formRow.className = "cform";
-  const formCell = document.createElement("td");
-  formRow.appendChild(formCell);
-  formCell.innerHTML =
-    '<div class="cbox"><div class="crange"></div><textarea placeholder="Comment — Ctrl+Enter to add, Esc to cancel"></textarea>' +
-    '<div class="cactions"><button type="button" class="secondary" data-act="cancel">Cancel</button><button type="button" data-act="add">Add comment</button></div></div>';
-  const textarea = /** @type {HTMLTextAreaElement} */ (formCell.querySelector("textarea"));
-  const label = /** @type {HTMLElement} */ (formCell.querySelector(".crange"));
-  /** @type {{ table: Element, anchor: number, start: number, end: number } | null} */
+  const formBox = document.createElement("div");
+  formBox.className = "cbox";
+  formBox.innerHTML =
+    '<div class="crange"></div><textarea placeholder="Comment — Ctrl+Enter to add, Esc to cancel"></textarea>' +
+    '<div class="cactions"><button type="button" class="secondary" data-act="cancel">Cancel</button><button type="button" data-act="add">Add comment</button></div>';
+  const textarea = /** @type {HTMLTextAreaElement} */ (formBox.querySelector("textarea"));
+  const label = /** @type {HTMLElement} */ (formBox.querySelector(".crange"));
+  /** @type {{ table: Element, row: HTMLElement, anchor: number, start: number, end: number } | null} */
   let form = null;
-
-  function clearPicked() {
-    document.querySelectorAll(".picked").forEach((el) => el.classList.remove("picked"));
-  }
 
   /** @param {Element} table @param {number} anchor @param {number} line */
   function openForm(table, anchor, line) {
     const start = Math.min(anchor, line);
     const end = Math.max(anchor, line);
-    const els = lineEls(table, start, end);
+    const els = pick(table, start, end);
     if (!els.length) return;
-    clearPicked();
-    els.forEach((el) => el.classList.add("picked"));
-    formCell.colSpan = columns(table);
-    /** @type {HTMLElement} */ (els[els.length - 1].closest("tr")).after(formRow);
+    if (form && form.table !== table) textarea.value = "";
+    form?.row.remove();
+    const { tr, cell } = sideRow(table, "cform");
+    cell.appendChild(formBox);
+    /** @type {HTMLElement} */ (els[els.length - 1].closest("tr")).after(tr);
     label.textContent = rangeLabel(start, end);
-    form = { table, anchor, start, end };
+    form = { table, row: tr, anchor, start, end };
     textarea.focus();
   }
 
   function closeForm() {
-    formRow.remove();
+    form?.row.remove();
     clearPicked();
     textarea.value = "";
     form = null;
@@ -264,20 +315,50 @@
     closeForm();
   }
 
-  plus.addEventListener("click", (event) => {
+  /** The lines a text selection covers in the table, when it spans several and includes the line. @param {Element} table @param {number} line */
+  function selectedRange(table, line) {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) return undefined;
+    const lines = commentEls(table)
+      .filter((el) => selection.containsNode(el, true))
+      .map((el) => Number(el.dataset.line));
+    if (lines.length < 2) return undefined;
+    const start = Math.min(...lines);
+    const end = Math.max(...lines);
+    return line >= start && line <= end ? { start, end } : undefined;
+  }
+
+  plus.addEventListener("mousedown", (event) => {
+    if (event.button !== 0 || !hovered) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!hovered) return;
     const table = /** @type {Element} */ (hovered.closest("table"));
     const line = Number(hovered.dataset.line);
     if (event.shiftKey && form && form.table === table) {
       openForm(table, form.anchor, line);
-    } else {
-      if (form && form.table !== table) textarea.value = "";
-      openForm(table, line, line);
+      return;
     }
+    const selected = selectedRange(table, line);
+    if (selected) {
+      window.getSelection()?.removeAllRanges();
+      openForm(table, selected.start, selected.end);
+      return;
+    }
+    drag = { table, anchor: line, line };
+    pick(table, line, line);
   });
-  formRow.addEventListener("click", (event) => {
+  document.addEventListener("mouseup", () => {
+    if (!drag) return;
+    const { table, anchor, line } = drag;
+    drag = null;
+    openForm(table, anchor, line);
+  });
+  // The press already acted; keep the click from opening the diff.
+  plus.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  formBox.addEventListener("click", (event) => {
     event.stopPropagation();
     const act = /** @type {HTMLElement} */ (event.target).closest("button")?.dataset.act;
     if (act === "cancel") closeForm();
@@ -310,12 +391,9 @@
           while (anchor.nextElementSibling?.classList.contains("ccomment")) {
             anchor = anchor.nextElementSibling;
           }
-          const tr = document.createElement("tr");
-          tr.className = "ccomment";
+          const { tr, cell } = sideRow(table, "ccomment");
           tr.dataset.line = String(c.startLine);
           tr.title = "Open in the diff to edit or delete";
-          const td = document.createElement("td");
-          td.colSpan = columns(table);
           const card = document.createElement("div");
           card.className = "ccard";
           const head = document.createElement("div");
@@ -325,8 +403,7 @@
           body.className = "ctext";
           body.textContent = c.text;
           card.append(head, body);
-          td.appendChild(card);
-          tr.appendChild(td);
+          cell.appendChild(card);
           anchor.after(tr);
         }
       });
