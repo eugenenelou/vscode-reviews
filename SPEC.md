@@ -200,7 +200,9 @@ its diff lines within 3 lines of its range, or the file's whole diff without
 one, 90 lines at most, gaps between hunks. The page uses VS Code's theme
 colors for its chrome, and colors code with the extension's bundled
 highlight.js (language from the file extension; Dark+ or Light+ token colors by
-theme kind). Each side of a diff is highlighted in runs of consecutive lines so
+theme kind, overridden by the simple keys of `editor.tokenColorCustomizations`
+— comments, strings, keywords, numbers, types, functions, variables — top-level
+or in the active theme's `[Theme Name]` block; textMateRules aren't read). Each side of a diff is highlighted in runs of consecutive lines so
 multi-line strings and comments color right. The code column takes the page's
 full width; prose stays at a readable measure.
 

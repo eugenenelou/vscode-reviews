@@ -13,6 +13,7 @@ import {
   type CommentTarget,
   type StopView,
 } from "./core/storyModel";
+import { tokenColorVars } from "./core/tokenColors";
 import { commitShaOf, fileAtRevision } from "./cursor";
 import type { GuideState } from "./guideView";
 
@@ -108,6 +109,14 @@ export class StoryPanel {
       state.onDidChange(() => this.render()),
       state.onDidChangeMarks(() => this.postMarks()),
       reviews.onDidChange(() => this.postComments()),
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (
+          event.affectsConfiguration("editor.tokenColorCustomizations") ||
+          event.affectsConfiguration("workbench.colorTheme")
+        ) {
+          this.postTokenColors();
+        }
+      }),
     );
     this.render();
   }
@@ -156,6 +165,17 @@ export class StoryPanel {
     });
   }
 
+  /** The user's token color customizations, as the page's color variables. */
+  private postTokenColors(): void {
+    void this.panel.webview.postMessage({
+      type: "tokenColors",
+      vars: tokenColorVars(
+        vscode.workspace.getConfiguration("editor").get("tokenColorCustomizations"),
+        vscode.workspace.getConfiguration("workbench").get<string>("colorTheme"),
+      ),
+    });
+  }
+
   /** The full sha a block's lines are on: the base, or a guide commit's current sha. */
   private revisionOf(message: { base: boolean; sha?: string }): string | undefined {
     const snapshot = this.state.snapshot;
@@ -169,6 +189,7 @@ export class StoryPanel {
   private async receive(message: PageMessage): Promise<void> {
     if (message.type === "ready") {
       this.postComments();
+      this.postTokenColors();
     } else if (message.type === "comment") {
       const revision = this.revisionOf(message);
       if (!revision) {

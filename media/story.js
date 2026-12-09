@@ -333,8 +333,19 @@
     });
   }
 
+  /** @type {string[]} */
+  let tokenVars = [];
   window.addEventListener("message", (event) => {
-    if (event.data.type === "comments") showComments(event.data.comments);
+    if (event.data.type === "comments") {
+      showComments(event.data.comments);
+    } else if (event.data.type === "tokenColors") {
+      // Inline on body, so they win over the theme-kind palettes in story.css.
+      tokenVars.forEach((name) => document.body.style.removeProperty(name));
+      tokenVars = Object.keys(event.data.vars);
+      for (const [name, value] of Object.entries(event.data.vars)) {
+        document.body.style.setProperty(name, /** @type {string} */ (value));
+      }
+    }
   });
   vscode.postMessage({ type: "ready" });
 
